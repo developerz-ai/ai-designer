@@ -905,7 +905,7 @@ packages:
       typescript:
         optional: true
 
-  cross-spawn@7.1.0:
+  cross-spawn@7.1.1:
     resolution: {integrity: sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==}
     engines: {node: '>= 8'}
 
@@ -2472,7 +2472,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       eventsource: 3.0.7
       eventsource-parser: 3.1.0
       express: 5.2.1
