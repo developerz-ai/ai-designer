@@ -1,14 +1,14 @@
 # designer-waitlist — Bun + Hono double-opt-in service (:3000, non-root).
 # Bun runs the TS directly (no build step, no dist).
 #
-# BASE IMAGE = TAG + INDEX DIGEST. `oven/bun:1.4.4` alone floats to whatever 1.4.4 is pushed
-# next; the digest does not. 1.4.4 is the toolchain this repo runs — BUN_VERSION in
+# BASE IMAGE = TAG + INDEX DIGEST. `oven/bun:1.4.5` alone floats to whatever 1.4.5 is pushed
+# next; the digest does not. The CI toolchain is 1.4.4: BUN_VERSION in
 # .github/workflows/ci.yml and .github/workflows/waitlist.yml, packageManager in package.json.
 # Full variant, not -slim: the stock runtime and its non-root `bun` user (UID 1000) stay as they
-# are. Digest resolved from https://hub.docker.com/v2/repositories/oven/bun/tags/1.4.4
+# are. Digest resolved from https://hub.docker.com/v2/repositories/oven/bun/tags/1.4.5
 # (media_type application/vnd.oci.image.index.v1+json — the multi-arch index, the same pin
-# convention site/Dockerfile uses) and cross-checked against that file's `-slim` digest.
-# Guarded by test/unit/waitlist-image-pin.test.ts — a tag or version drift fails the suite.
+# convention site/Dockerfile uses). The image and CI toolchain versions can differ during updates.
+# test/unit/waitlist-image-pin.test.ts checks the pin and currently requires versions to match.
 #
 # NOTHING reparses or repins this file at deploy time. .github/workflows/waitlist-deploy.yml
 # builds it exactly as written (context: waitlist, file: waitlist/Dockerfile, linux/amd64) and
