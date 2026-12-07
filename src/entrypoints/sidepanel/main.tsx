@@ -1,4 +1,4 @@
-import { render } from 'solid-js/web';
+import { render } from '@solidjs/web';
 import { i18n } from '#i18n';
 import { App } from './App';
 import './main.scss';

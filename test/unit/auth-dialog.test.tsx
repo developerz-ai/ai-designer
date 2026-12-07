@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, flush, onSettled, Show } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthDialog } from '@/entrypoints/sidepanel/components/AuthDialog';
 import type { McpServer } from '@/shared/messages';
@@ -24,14 +24,18 @@ const server: McpServer = {
   grantedTools: [],
 };
 
+/** Solid 2 runs user-effect APPLY phases on a microtask, not inside `flush()`: opening or closing
+ *  the dialog schedules AuthDialog's focus effect, so assertions must wait for the scheduler. */
+const settle = (): Promise<void> => new Promise<void>((resolve) => onSettled(() => resolve()));
+
 /** Mount the dialog the way McpPanel does: from a button the user pressed, which is where focus
  *  has to return when the dialog closes. */
-function renderFromInvoker(onClose = vi.fn()): {
+async function renderFromInvoker(onClose = vi.fn()): Promise<{
   invoker: HTMLElement;
   dialog: () => HTMLElement;
   onClose: ReturnType<typeof vi.fn>;
-  close: () => void;
-} {
+  close: () => Promise<void>;
+}> {
   const [open, setOpen] = createSignal(false);
   render(() => (
     <>
@@ -50,28 +54,34 @@ function renderFromInvoker(onClose = vi.fn()): {
   const invoker = screen.getByRole('button', { name: 'Authorize' });
   invoker.focus();
   setOpen(true);
+  flush();
+  await settle();
   return {
     invoker,
     dialog: () => screen.getByRole('dialog', { name: 'Authorize ai-dev' }),
     onClose,
-    close: () => setOpen(false),
+    close: async () => {
+      setOpen(false);
+      flush();
+      await settle();
+    },
   };
 }
 
 describe('AuthDialog modal contract', () => {
-  it('moves focus into the dialog on open', () => {
-    const { dialog } = renderFromInvoker();
+  it('moves focus into the dialog on open', async () => {
+    const { dialog } = await renderFromInvoker();
     expect(dialog()).toContainElement(document.activeElement as HTMLElement);
   });
 
-  it('Escape closes it', () => {
-    const { dialog, onClose } = renderFromInvoker();
+  it('Escape closes it', async () => {
+    const { dialog, onClose } = await renderFromInvoker();
     fireEvent.keyDown(dialog(), { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('Tab cycles within the dialog instead of leaving for inert content', () => {
-    const { dialog, invoker } = renderFromInvoker();
+  it('Tab cycles within the dialog instead of leaving for inert content', async () => {
+    const { dialog, invoker } = await renderFromInvoker();
     const ring = [
       ...dialog().querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'),
     ];
@@ -88,11 +98,11 @@ describe('AuthDialog modal contract', () => {
     expect(document.activeElement).toBe(last);
   });
 
-  it('returns focus to the button that opened it', () => {
-    const { invoker, close } = renderFromInvoker();
+  it('returns focus to the button that opened it', async () => {
+    const { invoker, close } = await renderFromInvoker();
     expect(document.activeElement).not.toBe(invoker);
 
-    close();
+    await close();
 
     expect(document.activeElement).toBe(invoker);
   });

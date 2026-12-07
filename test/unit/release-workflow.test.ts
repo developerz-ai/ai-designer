@@ -71,7 +71,7 @@ describe('release.yml', () => {
   });
 
   it('never sends a prerelease tag to the Chrome Web Store', () => {
-    expect(job('release')).toContain("PRERELEASE: ${{ contains(github.ref_name, '-') }}");
+    expect(job('release')).toContain('PRERELEASE: ${{ ' + "contains(github.ref_name, '-') }}");
     const release = steps(job('release'));
     for (const name of ['Build store zip', 'Publish to Chrome Web Store']) {
       const step = release.find((s) => s.name === name);

@@ -1,5 +1,4 @@
-import { createSignal } from 'solid-js';
-import { createStore, reconcile } from 'solid-js/store';
+import { createSignal, createStore, reconcile } from 'solid-js';
 import { i18n } from '#i18n';
 import { ensureHostAccess } from '@/shared/host-permissions';
 import type {
@@ -102,7 +101,7 @@ export function initMcpStore(): void {
     if (msg.type !== 'mcp-status') return;
     // reconcile (keyed by `id`) so only the changed server's fields re-render — a plain array
     // replace hands every row a wire-fresh object, remounting keyed `<For>` rows in McpPanel.
-    setServers(reconcile(reduceServers(servers, msg), { key: 'id' }));
+    setServers(reconcile(reduceServers(servers, msg), 'id'));
   });
   // activeOrigin follows tab switches + active-tab navigations so the origin→repo form always
   // edits the page the user is looking at (all guarded — the unit-test chrome fake carries only
@@ -138,7 +137,7 @@ export async function hydrateMcp(): Promise<void> {
   setError(null);
   try {
     const r = await request({ type: 'mcp-list' }, McpListResult);
-    if (r.ok) setServers(r.servers ?? []);
+    if (r.ok) setServers(() => r.servers ?? []);
     else setError(r.error ?? i18n.t('mcp.error.listFailed'));
   } catch (e) {
     setError(errMsg(e));
@@ -256,7 +255,7 @@ export async function setToolGrant(id: string, tool: string, granted: boolean): 
 export async function loadOriginRepos(): Promise<void> {
   try {
     const r = await request({ type: 'mcp-origin-repo-get' }, McpOriginRepoResult);
-    if (r.ok) setOriginRepos(r.map ?? {});
+    if (r.ok) setOriginRepos(() => r.map ?? {});
     else setError(r.error ?? i18n.t('mcp.originRepo.error.loadFailed'));
   } catch (e) {
     setError(errMsg(e));
@@ -350,7 +349,7 @@ async function runAuth(
 }
 
 function upsertLocal(server: McpServer): void {
-  setServers(reconcile(reduceServers(servers, { type: 'mcp-status', server }), { key: 'id' }));
+  setServers(reconcile(reduceServers(servers, { type: 'mcp-status', server }), 'id'));
 }
 
 function errMsg(e: unknown): string {

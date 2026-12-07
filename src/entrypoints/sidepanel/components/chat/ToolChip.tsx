@@ -60,8 +60,8 @@ export function ToolChip(props: ToolChipProps) {
 
   return (
     <div
-      class="dz-tool-chip"
-      classList={{
+      class={{
+        'dz-tool-chip': true,
         [`dz-tool-chip--${status()}`]: true,
         [`dz-tool-chip--${props.kind ?? 'info'}`]: true,
       }}
@@ -70,8 +70,10 @@ export function ToolChip(props: ToolChipProps) {
         type="button"
         class="dz-tool-chip__row"
         disabled={!expandable()}
-        aria-expanded={expanded()}
-        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded() ? 'true' : 'false'}
+        onClick={() => {
+          setExpanded((v) => !v);
+        }}
       >
         <Icon
           name={toolChipStatusIcon(status())}

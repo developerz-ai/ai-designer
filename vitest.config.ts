@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import solid from 'vite-plugin-solid';
+import solid from '@solidjs/vite-plugin';
 import { defineConfig } from 'vitest/config';
 
 const isCI = !!process.env.CI;
@@ -19,12 +19,13 @@ export default defineConfig({
   // Solid compiles JSX to fine-grained reactive calls, not to createElement — without
   // this plugin a mounted component renders nothing and the failure looks like a bug
   // in the component. `ssr: false` keeps the client (DOM) output, which is what jsdom runs.
-  // `hot: false` because Vitest runs Vite in `serve` mode, so the plugin would inject the
+  // `refresh: false` because Vitest runs Vite in `serve` mode, so the plugin would inject the
   // solid-refresh HMR runtime into every `.tsx` spec. Its virtual id `/@solid-refresh` then
   // reaches `fileURLToPath('file:///@solid-refresh')`, which is a valid POSIX path but NOT a
   // valid Windows one — so all 24 component specs die on Windows with "argument 'filename'
   // must be … an absolute path string". Tests never hot-reload; the runtime is pure overhead.
-  plugins: [solid({ ssr: false, hot: false })],
+  // Solid 2 removed the `hot` option; HMR is on by default and `refresh: false` disables it.
+  plugins: [solid({ ssr: false, refresh: false })],
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),
@@ -49,19 +50,25 @@ export default defineConfig({
     // swaps the real namespace for it — `import { z } from 'zod'` arrives undefined and every
     // schema module dies at import time.
     //
-    // solid — vite-plugin-solid marks /solid-js/ as `server.deps.external` in test mode, so
-    // @solidjs/testing-library and solid's own builds load through the runtime resolver. Under
-    // plain `bunx vitest` Bun resolves solid's browser/dev builds and it happens to work; but
-    // `bun run test:*` executes the vitest bin through Bun's temporary `node.exe` masquerade
-    // shim (created because no real Node exists), and Bun-as-node switches to Node-style
-    // export conditions — externalized solid resolves to dist/server.* while the vite-processed
-    // app code gets the client build. Two solid instances, one server-side: every mount dies
-    // with "Client-only API called on the server side" / `DEV.registerGraph` undefined.
-    // Inlining the whole solid family keeps ONE vite-resolved (browser, dev) copy everywhere.
-    // No-op difference under real Node on CI beyond a little transform time.
+    // solid — @solidjs/vite-plugin marks solid's runtime as `server.deps.external` in test
+    // mode, so @solidjs/testing-library and solid's own builds load through the runtime
+    // resolver. Under plain `bunx vitest` Bun resolves solid's browser/dev builds and it
+    // happens to work; but `bun run test:*` executes the vitest bin through Bun's temporary
+    // `node.exe` masquerade shim (created because no real Node exists), and Bun-as-node
+    // switches to Node-style export conditions — externalized solid resolves to dist/server.*
+    // while the vite-processed app code gets the client build. Two solid instances, one
+    // server-side: every mount dies with "Client-only API called on the server side" /
+    // `DEV.registerGraph` undefined. Inlining solid-js, @solidjs/web and the testing library
+    // keeps ONE vite-resolved (browser, dev) copy everywhere. Also inline the other
+    // @solidjs/* runtime packages, which cross-import the core: an externalized copy would
+    // instantiate a second graph. No-op difference under real Node on CI beyond transform time.
     server: {
       deps: {
-        inline: ['zod', /\/node_modules\/solid-js\//, '@solidjs/testing-library'],
+        inline: [
+          'zod',
+          /\/node_modules\/(?:solid-js|@solidjs\/(?:web|signals|server|compiler))\//,
+          '@solidjs/testing-library',
+        ],
       },
     },
     // On CI leave workers uncapped — Vitest defaults to available parallelism

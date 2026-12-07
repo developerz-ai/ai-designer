@@ -5,8 +5,8 @@
 // from the DOM when closed (a hidden-but-present menu keeps its items focusable and in the
 // accessibility tree), selection both dispatches and closes, and Escape closes AND returns focus
 // to the trigger instead of dropping it on `<body>`.
-import { fireEvent, render, screen } from '@solidjs/testing-library';
-import type { SetStoreFunction } from 'solid-js/store';
+import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { flush, onSettled, type StoreSetter } from 'solid-js';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { ModelPicker, nextMenuIndex } from '@/entrypoints/sidepanel/components/chat/ModelPicker';
 import * as settingsStore from '@/entrypoints/sidepanel/stores/settings';
@@ -19,7 +19,7 @@ interface FakeSettings {
 // The factory runs on first import of the mocked module, so it may build the real Solid store it
 // stands in for — the component only reacts if `settings` is genuinely reactive.
 vi.mock('@/entrypoints/sidepanel/stores/settings', async () => {
-  const { createStore } = await import('solid-js/store');
+  const { createStore } = await import('solid-js');
   const [settings, setSettings] = createStore<FakeSettings>({ model: null, models: [] });
   return { settings, switchModel: vi.fn(), __setSettings: setSettings };
 });
@@ -27,8 +27,12 @@ vi.mock('@/entrypoints/sidepanel/stores/settings', async () => {
 const mocked = settingsStore as unknown as {
   settings: FakeSettings;
   switchModel: Mock;
-  __setSettings: SetStoreFunction<FakeSettings>;
+  __setSettings: StoreSetter<FakeSettings>;
 };
+
+// Solid 2 runs user-effect APPLY phases on a microtask, not inside `flush()`: a click that
+// opens the menu schedules the focus effect, so the assertion has to wait for the scheduler.
+const settle = (): Promise<void> => new Promise<void>((resolve) => onSettled(() => resolve()));
 
 const MODELS = [
   { id: 'anthropic/claude-opus-4', name: 'Claude Opus 4' },
@@ -43,7 +47,11 @@ function trigger(): HTMLElement {
 }
 
 beforeEach(() => {
-  mocked.__setSettings({ model: null, models: [] });
+  mocked.__setSettings((draft) => {
+    draft.model = null;
+    draft.models = [];
+  });
+  flush();
   mocked.switchModel.mockClear();
 });
 
@@ -72,20 +80,29 @@ describe('ModelPicker', () => {
 
   it('enables the trigger and shows the current model once models load', () => {
     render(() => <ModelPicker />);
-    mocked.__setSettings({ models: MODELS, model: 'openai/gpt-5' });
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = 'openai/gpt-5';
+    });
+    flush();
 
     expect(trigger()).toBeEnabled();
     expect(trigger()).toHaveTextContent('openai/gpt-5');
   });
 
   it('keeps the menu out of the DOM until opened, and flips aria-expanded', () => {
-    mocked.__setSettings({ models: MODELS, model: null });
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = null;
+    });
+    flush();
     render(() => <ModelPicker />);
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(trigger()).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(screen.getByRole('button'));
+    flush();
 
     expect(screen.getByRole('menu')).toBeInTheDocument();
     expect(screen.getAllByRole('menuitemradio')).toHaveLength(MODELS.length);
@@ -93,19 +110,29 @@ describe('ModelPicker', () => {
   });
 
   it('announces the trigger as a menu button pointing at the open menu', () => {
-    mocked.__setSettings({ models: MODELS, model: null });
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = null;
+    });
+    flush();
     render(() => <ModelPicker />);
     const t = screen.getByRole('button');
     expect(t).toHaveAttribute('aria-haspopup', 'menu');
 
     fireEvent.click(t);
+    flush();
     expect(t.getAttribute('aria-controls')).toBe(screen.getByRole('menu').id);
   });
 
   it('marks only the selected model as checked', () => {
-    mocked.__setSettings({ models: MODELS, model: 'openai/gpt-5' });
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = 'openai/gpt-5';
+    });
+    flush();
     render(() => <ModelPicker />);
     fireEvent.click(screen.getByRole('button'));
+    flush();
 
     const checked = screen
       .getAllByRole('menuitemradio')
@@ -115,11 +142,17 @@ describe('ModelPicker', () => {
   });
 
   it('dispatches switchModel and closes when an item is chosen', async () => {
-    mocked.__setSettings({ models: MODELS, model: null });
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = null;
+    });
+    flush();
     render(() => <ModelPicker />);
     fireEvent.click(screen.getByRole('button'));
+    flush();
 
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Gemini 3 Pro' }));
+    flush();
 
     expect(mocked.switchModel).toHaveBeenCalledExactlyOnceWith('google/gemini-3-pro');
     // Closing now runs an exit animation, so the popover is held in the DOM for the length of it
@@ -132,52 +165,87 @@ describe('ModelPicker', () => {
   // The catalogue can run to ~300 entries, so the menu opens onto its SEARCH field — a keystroke
   // there should narrow the list, not scroll it. The current model is still the row the first
   // arrow press lands on (below); it just doesn't steal the cursor on open.
-  it('opens with focus on the search field, not on a row', () => {
-    mocked.__setSettings({ models: MODELS, model: 'google/gemini-3-pro' });
+  it('opens with focus on the search field, not on a row', async () => {
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = 'google/gemini-3-pro';
+    });
+    flush();
     render(() => <ModelPicker />);
     fireEvent.click(screen.getByRole('button', { name: 'google/gemini-3-pro' }));
+    flush();
+    await settle();
+    await settle();
 
     expect(screen.getByRole('textbox')).toHaveFocus();
   });
 
   it('narrows the list as you type, and Enter takes the top match', () => {
-    mocked.__setSettings({ models: MODELS, model: null });
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = null;
+    });
+    flush();
     render(() => <ModelPicker />);
     fireEvent.click(screen.getByRole('button'));
+    flush();
 
     const search = screen.getByRole('textbox');
     fireEvent.input(search, { target: { value: 'gemini' } });
+    flush();
 
     expect(screen.getAllByRole('menuitemradio')).toHaveLength(1);
     fireEvent.keyDown(search, { key: 'Enter' });
+    flush();
     expect(mocked.switchModel).toHaveBeenCalledExactlyOnceWith('google/gemini-3-pro');
   });
 
-  it('moves focus between items with the arrow keys, wrapping at the end', () => {
-    mocked.__setSettings({ models: MODELS, model: null });
+  it('moves focus between items with the arrow keys, wrapping at the end', async () => {
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = null;
+    });
+    flush();
     render(() => <ModelPicker />);
     fireEvent.click(screen.getByRole('button'));
+    flush();
     const menu = screen.getByRole('menu');
 
     // Focus starts in the search field; the first arrow press is what moves it onto a row.
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowDown' });
-    expect(screen.getByRole('menuitemradio', { name: 'GPT-5' })).toHaveFocus();
+    flush();
+    await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'GPT-5' })).toHaveFocus());
     fireEvent.keyDown(menu, { key: 'Home' });
-    expect(screen.getByRole('menuitemradio', { name: 'Claude Opus 4' })).toHaveFocus();
+    flush();
+    await waitFor(() =>
+      expect(screen.getByRole('menuitemradio', { name: 'Claude Opus 4' })).toHaveFocus(),
+    );
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(screen.getByRole('menuitemradio', { name: 'GPT-5' })).toHaveFocus();
+    flush();
+    await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'GPT-5' })).toHaveFocus());
     fireEvent.keyDown(menu, { key: 'End' });
-    expect(screen.getByRole('menuitemradio', { name: 'Gemini 3 Pro' })).toHaveFocus();
+    flush();
+    await waitFor(() =>
+      expect(screen.getByRole('menuitemradio', { name: 'Gemini 3 Pro' })).toHaveFocus(),
+    );
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(screen.getByRole('menuitemradio', { name: 'Claude Opus 4' })).toHaveFocus();
+    flush();
+    await waitFor(() =>
+      expect(screen.getByRole('menuitemradio', { name: 'Claude Opus 4' })).toHaveFocus(),
+    );
   });
 
   // The whole point of the roving pattern: Tab must leave the menu, so only the active item is
   // tabbable and every other item is -1.
   it('keeps exactly one tabbable item', () => {
-    mocked.__setSettings({ models: MODELS, model: null });
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = null;
+    });
+    flush();
     render(() => <ModelPicker />);
     fireEvent.click(screen.getByRole('button'));
+    flush();
 
     const tabbable = screen
       .getAllByRole('menuitemradio')
@@ -186,16 +254,22 @@ describe('ModelPicker', () => {
   });
 
   it('closes on Escape and returns focus to the trigger', async () => {
-    mocked.__setSettings({ models: MODELS, model: null });
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = null;
+    });
+    flush();
     render(() => <ModelPicker />);
     const t = screen.getByRole('button');
     fireEvent.click(t);
+    flush();
 
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    flush();
 
     // Focus returns to the trigger IMMEDIATELY — it must not wait on the exit animation, or a
     // keyboard user is parked on a menu that is on its way out.
-    expect(t).toHaveFocus();
+    await waitFor(() => expect(t).toHaveFocus());
     expect(screen.getByRole('menu').closest('.dz-modelpicker__popover')).toHaveClass('is-leaving');
     await vi.waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     expect(mocked.switchModel).not.toHaveBeenCalled();
@@ -204,38 +278,73 @@ describe('ModelPicker', () => {
   // The popover outlives the close by the length of its exit animation. Tab from the trigger in
   // that window would walk into the search field of a menu that is already gone, so the leaving
   // subtree is `inert`. jsdom has neither sequential focus navigation nor the `inert` IDL
-  // attribute, so what is asserted is the property Solid sets (Chrome reflects it to `[inert]`).
+  // attribute, so the attribute Solid writes is what gets asserted here.
   it('takes the leaving popover out of the tab order until it unmounts', async () => {
-    mocked.__setSettings({ models: MODELS, model: null });
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = null;
+    });
+    flush();
     render(() => <ModelPicker />);
     fireEvent.click(trigger());
+    flush();
+    await settle();
     const popover = screen.getByRole('menu').closest<HTMLElement>('.dz-modelpicker__popover');
-    expect(popover?.inert).toBeFalsy();
+    expect(popover).not.toHaveAttribute('inert');
 
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-    fireEvent.keyDown(trigger(), { key: 'Tab' });
+    flush();
+    await settle();
 
-    expect(popover?.inert).toBe(true);
-    expect(popover?.contains(document.activeElement)).toBe(false);
+    // Solid 2's `<Show>` recreates the leaving branch, so re-query the live popover instead of
+    // holding the pre-close node. jsdom does not reflect `inert` to its IDL property, so assert
+    // the attribute that Chrome also uses to take the subtree out of the tab order.
+    const leaving = await waitFor(() => {
+      const live = screen.getByRole('menu').closest<HTMLElement>('.dz-modelpicker__popover');
+      if (!live) throw new Error('leaving popover not found');
+      expect(live).toHaveAttribute('inert');
+      return live;
+    });
+    fireEvent.keyDown(trigger(), { key: 'Tab' });
+    flush();
+    expect(leaving.contains(document.activeElement)).toBe(false);
     await vi.waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
   });
 
-  it('opens on ArrowDown from the trigger', () => {
-    mocked.__setSettings({ models: MODELS, model: null });
+  it('opens on ArrowDown from the trigger', async () => {
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = null;
+    });
+    flush();
     render(() => <ModelPicker />);
 
     fireEvent.keyDown(screen.getByRole('button'), { key: 'ArrowDown' });
+    flush();
+    await settle();
+    await settle();
 
     expect(screen.getByRole('menu')).toBeInTheDocument();
-    expect(screen.getByRole('menuitemradio', { name: 'Claude Opus 4' })).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole('menuitemradio', { name: 'Claude Opus 4' })).toHaveFocus(),
+    );
   });
 
-  it('opens on ArrowUp from the trigger with the last item active', () => {
-    mocked.__setSettings({ models: MODELS, model: null });
+  it('opens on ArrowUp from the trigger with the last item active', async () => {
+    mocked.__setSettings((draft) => {
+      draft.models = MODELS;
+      draft.model = null;
+    });
+    flush();
     render(() => <ModelPicker />);
 
     fireEvent.keyDown(screen.getByRole('button'), { key: 'ArrowUp' });
+    flush();
+    await settle();
+    await settle();
 
-    expect(screen.getByRole('menuitemradio', { name: 'Gemini 3 Pro' })).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole('menuitemradio', { name: 'Gemini 3 Pro' })).toHaveFocus(),
+    );
   });
 });

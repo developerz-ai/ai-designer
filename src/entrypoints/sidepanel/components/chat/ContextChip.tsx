@@ -131,8 +131,10 @@ export function ContextChip(props: ContextChipProps) {
   return (
     <span class="dz-context-chip-wrap">
       <span
-        class="dz-context-chip"
-        classList={{ 'dz-context-chip--fragile': props.selector.fragile }}
+        class={{
+          'dz-context-chip': true,
+          'dz-context-chip--fragile': props.selector.fragile,
+        }}
       >
         <span class="dz-context-chip__index">{props.index}</span>
         {/* A fragile selector is the one thing about a reference that can bite later — it earns
@@ -148,8 +150,10 @@ export function ContextChip(props: ContextChipProps) {
           type="button"
           class="dz-context-chip__label"
           title={detail()}
-          aria-expanded={expanded()}
-          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded() ? 'true' : 'false'}
+          onClick={() => {
+            setExpanded((v) => !v);
+          }}
         >
           {humanName(props.selector)}
         </button>
@@ -157,7 +161,9 @@ export function ContextChip(props: ContextChipProps) {
           type="button"
           class="dz-context-chip__dismiss"
           aria-label={i18n.t('contextChip.remove.ariaLabel')}
-          onClick={() => props.onRemove()}
+          onClick={() => {
+            props.onRemove();
+          }}
         >
           <Icon name="close" size="sm" class="dz-icon--fixed" />
         </button>

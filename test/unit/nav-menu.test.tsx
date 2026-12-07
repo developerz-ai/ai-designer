@@ -10,6 +10,7 @@
 //     to open the menu here. So row queries pass `{ hidden: true }`, and the one test that omits
 //     it is asserting exactly that invisibility.
 import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { NavMenu, roomName } from '@/entrypoints/sidepanel/components/NavMenu';
 import { setTab, type Tab, tab } from '@/entrypoints/sidepanel/stores/nav';
@@ -38,6 +39,7 @@ const IDS: Tab[] = ['chat', 'diff', 'history', 'mcp', 'settings'];
  *  execution order can never decide an assertion. */
 function renderNav(active: Tab = 'chat') {
   setTab(active);
+  flush();
   return render(() => <NavMenu />);
 }
 
@@ -76,6 +78,7 @@ describe('NavMenu', () => {
 
     NAMES.forEach((name, i) => {
       fireEvent.click(row(name));
+      flush();
       expect(tab()).toBe(IDS[i]);
     });
   });
@@ -95,6 +98,7 @@ describe('NavMenu', () => {
 
     expect(row('Chat')).toHaveAttribute('aria-current', 'page');
     fireEvent.click(row('Settings'));
+    flush();
     expect(row('Chat')).not.toHaveAttribute('aria-current');
     expect(row('Settings')).toHaveAttribute('aria-current', 'page');
   });
@@ -133,10 +137,12 @@ describe('NavMenu', () => {
     };
 
     store.__setChangeset(null);
+    flush();
     renderNav();
     expect(row('Diff')).toHaveTextContent('Diff');
 
     store.__setChangeset({ edits: [{}, {}, {}, {}] });
+    flush();
     // A PREFIX match here, and the difference matters: testing-library matches an accessible
     // name as a whole string, Playwright as a case-insensitive SUBSTRING. So the name becoming
     // "Diff 4 edits" breaks `getByRole({ name: 'Diff' })` in this file while every
@@ -146,6 +152,7 @@ describe('NavMenu', () => {
     expect(diff).toHaveTextContent('4 edits');
 
     store.__setChangeset(null);
+    flush();
   });
 
   it('names a room the same way the menu row does', () => {

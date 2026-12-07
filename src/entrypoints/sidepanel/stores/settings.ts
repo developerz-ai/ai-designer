@@ -1,4 +1,4 @@
-import { createStore } from 'solid-js/store';
+import { createStore, flush } from 'solid-js';
 import { i18n } from '#i18n';
 import { ensureHostAccess } from '@/shared/host-permissions';
 import {
@@ -115,6 +115,16 @@ const [settings, set] = createStore<SettingsState>({
 
 export { settings };
 
+/** Solid 2's store setter takes only a draft-mutating callback (no direct value or
+ *  `set(key, value)` form). Apply a partial update as a single draft assignment. */
+function patch(patchValue: Partial<SettingsState>): void {
+  // Solid 2 batches store writes until a microtask; actions in this store read the state they
+  // just wrote synchronously (e.g. `saveProvider` reads baseURL/budgetPreset right after the
+  // preset/pick patches). Committing inside `flush` keeps those reads and the RPC payloads
+  // observing the new values.
+  flush(() => set((draft) => Object.assign(draft, patchValue)));
+}
+
 function presetForBaseURL(baseURL: string): ProviderPreset {
   const match = PRESETS.find((p) => p.baseURL === baseURL);
   return match?.id ?? 'custom';
@@ -133,7 +143,7 @@ export async function hydrate(opts: RefreshOptions = {}): Promise<void> {
   try {
     const r = await request({ type: 'get-provider' }, GetProviderResult);
     if (r.config) {
-      set({
+      patch({
         preset: presetForBaseURL(r.config.baseURL),
         baseURL: r.config.baseURL,
         savedBaseURL: r.config.baseURL,
@@ -144,11 +154,11 @@ export async function hydrate(opts: RefreshOptions = {}): Promise<void> {
         hasKey: r.hasKey ?? false,
       });
     } else {
-      set({ hasKey: r.hasKey ?? false });
+      patch({ hasKey: r.hasKey ?? false });
     }
     if (r.hasKey) await loadModels(undefined, opts);
   } catch (e) {
-    set({ error: errMsg(e) });
+    patch({ error: errMsg(e) });
   }
 }
 
@@ -156,7 +166,7 @@ export async function hydrate(opts: RefreshOptions = {}): Promise<void> {
  *  current value editable. The model list is stale for the new endpoint until Refresh. */
 export function selectPreset(preset: ProviderPreset): void {
   const def = PRESETS.find((p) => p.id === preset);
-  set({
+  patch({
     preset,
     baseURL: def?.baseURL ?? settings.baseURL,
     models: [],
@@ -169,20 +179,20 @@ export function selectPreset(preset: ProviderPreset): void {
 /** Custom-preset base URL edits (ignored for known presets — their URL is fixed). */
 export function setCustomBaseURL(url: string): void {
   if (settings.preset !== 'custom') return;
-  set({ baseURL: url, models: [], saveStatus: 'idle' });
+  patch({ baseURL: url, models: [], saveStatus: 'idle' });
 }
 
 /** Optimistic model pick from the dropdown; persisted together with the rest of the
  *  config on Save (there's no partial-save RPC — `save-provider` takes the full
  *  config, see src/shared/messages.ts). */
 export function pickModel(model: string): void {
-  set('model', model);
+  patch({ model });
 }
 
 /** Optimistic budget-tier pick from the dropdown; persisted with the rest of the config on Save
  *  (same rule as {@link pickModel} — `save-provider` takes the full config). */
 export function pickBudgetPreset(preset: BudgetPreset): void {
-  set('budgetPreset', preset);
+  patch({ budgetPreset: preset });
 }
 
 /** The hint line for the CURRENTLY selected tier — the panel renders this verbatim, so the
@@ -204,7 +214,7 @@ export async function loadModels(apiKeyText?: string, opts: RefreshOptions = {})
   const canUseSaved = !typed && settings.hasKey && settings.baseURL === settings.savedBaseURL;
   // A kept error outranks whatever this refresh reports; otherwise the refresh owns the line.
   const kept = opts.keepError ? settings.error : null;
-  set({ modelsLoading: true, error: kept });
+  patch({ modelsLoading: true, error: kept });
   try {
     const r = await request(
       canUseSaved
@@ -220,15 +230,15 @@ export async function loadModels(apiKeyText?: string, opts: RefreshOptions = {})
     // model it didn't want (#165 S2). Never overrides an existing choice (a saved model missing
     // from a filtered list stays the user's).
     const first = models[0];
-    set({
+    patch({
       models,
       error: kept ?? r.error ?? null,
       ...(settings.model === null && first ? { model: first.id } : {}),
     });
   } catch (e) {
-    set({ error: kept ?? errMsg(e) });
+    patch({ error: kept ?? errMsg(e) });
   } finally {
-    set({ modelsLoading: false });
+    patch({ modelsLoading: false });
   }
 }
 
@@ -245,18 +255,18 @@ export async function loadModels(apiKeyText?: string, opts: RefreshOptions = {})
 export async function saveProvider(apiKeyText: string, model: string): Promise<void> {
   const trimmedModel = model.trim();
   if (!trimmedModel) {
-    set({ error: i18n.t('settings.error.noModel') });
+    patch({ error: i18n.t('settings.error.noModel') });
     return;
   }
   const preset = PRESETS.find((p) => p.id === settings.preset);
-  set({ saveStatus: 'saving', error: null });
+  patch({ saveStatus: 'saving', error: null });
   const access = await ensureHostAccess(settings.baseURL);
   if (!access.ok) {
     // A user denial renders the localized message; other failures (invalid URL, a thrown
     // request) keep ensureHostAccess's detailed `error`. Parity with mcp addServer (#158),
     // which classifies denials via HostAccess.reason — the i18n fallback was unreachable
     // before (every failure branch sets `error`).
-    set({
+    patch({
       saveStatus: 'invalid',
       error:
         access.reason === 'denied' ? i18n.t('settings.error.hostDenied') : (access.error ?? null),
@@ -277,13 +287,13 @@ export async function saveProvider(apiKeyText: string, model: string): Promise<v
       },
       SaveProviderResult,
     );
-    set({
+    patch({
       saveStatus: r.valid ? 'valid' : 'invalid',
       error: r.valid ? null : (r.error ?? i18n.t('settings.error.unreachable')),
     });
     await hydrate({ keepError: true });
   } catch (e) {
-    set({ saveStatus: 'invalid', error: errMsg(e) });
+    patch({ saveStatus: 'invalid', error: errMsg(e) });
   }
 }
 
@@ -292,14 +302,15 @@ export async function saveProvider(apiKeyText: string, model: string): Promise<v
  *  rather than routing through the full `saveProvider` form flow. */
 export async function switchModel(model: string): Promise<void> {
   const previous = settings.model;
-  set({ model, error: null });
+  patch({ model, error: null });
   try {
     // `{ ok: false }` satisfies `OkResult`: a refused switch must roll the picker back, or it
     // shows a model the next turn will not use.
     const r = await request({ type: 'set-model', model }, OkResult);
-    if (!r.ok) set({ model: previous, error: r.error ?? 'Could not switch the model. Try again.' });
+    if (!r.ok)
+      patch({ model: previous, error: r.error ?? 'Could not switch the model. Try again.' });
   } catch (e) {
-    set({ model: previous, error: errMsg(e) });
+    patch({ model: previous, error: errMsg(e) });
   }
 }
 
@@ -309,14 +320,14 @@ export async function clearProvider(): Promise<void> {
     // A refused clear left the key stored: resetting the form to "no key" would claim otherwise.
     const r = await request({ type: 'clear-openrouter-key' }, OkResult);
     if (!r.ok) {
-      set({ error: r.error ?? 'Could not clear the saved provider. Try again.' });
+      patch({ error: r.error ?? 'Could not clear the saved provider. Try again.' });
       return;
     }
   } catch (e) {
-    set({ error: errMsg(e) });
+    patch({ error: errMsg(e) });
     return;
   }
-  set({
+  patch({
     preset: firstPreset.id,
     baseURL: firstPreset.baseURL ?? '',
     savedBaseURL: null,

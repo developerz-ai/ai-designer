@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onMount, Show, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from 'solid-js';
 import { i18n } from '#i18n';
 import type { OriginRepoEntry } from '@/shared/messages';
 import {
@@ -32,7 +32,7 @@ export function OriginRepoSection(props: OriginRepoSectionProps) {
   const [branch, setBranch] = createSignal('');
   const [saving, setSaving] = createSignal(false);
 
-  onMount(() => void loadOriginRepos());
+  onSettled(() => void loadOriginRepos());
 
   const entries = createMemo(() =>
     Object.entries(originRepos()).sort(([a], [b]) => a.localeCompare(b)),
@@ -45,13 +45,15 @@ export function OriginRepoSection(props: OriginRepoSectionProps) {
   // Pre-fill from the saved entry when the ACTIVE ORIGIN changes (first resolve / tab switch).
   // The entry read is untracked: a background map reload (or this form's own save) must never
   // clobber in-flight typing — only a change of page re-derives the form.
-  createEffect(() => {
-    activeOrigin();
-    const entry = untrack(currentEntry);
-    setRepo(entry?.repo ?? '');
-    setBackendId(entry?.backendId ?? '');
-    setBranch(entry?.branch ?? '');
-  });
+  createEffect(
+    () => activeOrigin(),
+    () => {
+      const entry = untrack(currentEntry);
+      setRepo(entry?.repo ?? '');
+      setBackendId(entry?.backendId ?? '');
+      setBranch(entry?.branch ?? '');
+    },
+  );
 
   function backendLabel(id: string): string {
     return servers.find((s) => s.id === id)?.label ?? id;
@@ -77,7 +79,7 @@ export function OriginRepoSection(props: OriginRepoSectionProps) {
   }
 
   return (
-    <section class="dz-originrepo" classList={{ 'dz-originrepo--compact': props.compact === true }}>
+    <section class={{ 'dz-originrepo': true, 'dz-originrepo--compact': props.compact === true }}>
       <Show when={!props.compact}>
         <h3 class="dz-originrepo__title">{i18n.t('mcp.originRepo.title')}</h3>
         <Show when={entries().length === 0}>

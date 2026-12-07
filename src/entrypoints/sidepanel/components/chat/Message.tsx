@@ -1,4 +1,4 @@
-import { createMemo, For, Index, Match, mergeProps, Show, Switch } from 'solid-js';
+import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import { i18n } from '#i18n';
 import type { Attachment } from '@/shared/attachments';
 import type { Edit } from '@/shared/changeset';
@@ -92,34 +92,34 @@ export function segmentCalls(segment: Segment): ToolCallEntry[] {
 }
 
 export function Message(rawProps: MessageProps) {
-  const props = mergeProps(
-    {
-      streaming: false,
-      toolCalls: [] as ToolCallEntry[],
-      edits: [] as Edit[],
-      attachments: [] as Attachment[],
-    },
-    rawProps,
-  );
+  // Solid 2 hands JSX props as getters, and prop-merging helpers only copy keys present on
+  // their sources: an omitted `attachments` stays undefined instead of taking the default.
+  // Every optional prop
+  // is therefore read through a fallback accessor, which also keeps the read reactive. Real
+  // store turns routinely omit attachments (rehydrated turns have no attachment bytes).
+  const streaming = () => rawProps.streaming ?? false;
+  const toolCalls = () => rawProps.toolCalls ?? [];
+  const edits = () => rawProps.edits ?? [];
+  const attachments = () => rawProps.attachments ?? [];
 
   // The ordered body when the store provided one, the flat props re-shaped when it did not.
   const segments = createMemo(
-    () => props.segments ?? fallbackSegments(props.text, props.toolCalls),
+    () => rawProps.segments ?? fallbackSegments(rawProps.text, toolCalls()),
   );
 
   return (
     <li
-      class="dz-message"
-      classList={{
-        [`dz-message--${props.role}`]: true,
-        'dz-message--streaming': props.streaming,
+      class={{
+        'dz-message': true,
+        [`dz-message--${rawProps.role}`]: true,
+        'dz-message--streaming': streaming(),
       }}
     >
       {/* First child, so a screen reader hears who is talking before what they said. Hidden
           visually — on screen, position and tone already say it. It lives here rather than in the
           announcer: the live region mirrors the reply text only (see Thread.tsx), so no turn is
           ever announced with a stray speaker name. */}
-      <Show when={speakerLabel(props.role)}>
+      <Show when={speakerLabel(rawProps.role)}>
         {(speaker) => <span class="dz-message__speaker">{speaker()}</span>}
       </Show>
 
@@ -131,22 +131,22 @@ export function Message(rawProps: MessageProps) {
           turn moves: a single hardcoded "Editing the page…" was false for most of that gap —
           every turn reads first — and a sentence that never changes is indistinguishable from a
           hung panel. */}
-      <Show when={props.streaming && props.role === 'assistant' && props.text.length === 0}>
+      <Show when={streaming() && rawProps.role === 'assistant' && rawProps.text.length === 0}>
         <p class="dz-message__working">
           <span class="dz-message__dots" aria-hidden="true">
             <span />
             <span />
             <span />
           </span>
-          {i18n.t(workingPhaseKey(props.toolCalls))}
+          {i18n.t(workingPhaseKey(toolCalls()))}
         </p>
       </Show>
 
       {/* What the user handed over, above their words — the order a chat client uses, and the
           order they were composed in. Read-only: no remove button on a turn already sent. */}
-      <Show when={props.attachments.length > 0}>
+      <Show when={attachments().length > 0}>
         <ul class="dz-message__attachments">
-          <For each={props.attachments}>
+          <For each={attachments()}>
             {(attachment) => (
               <li class="dz-message__attachment">
                 <AttachmentChip attachment={attachment} />
@@ -157,18 +157,19 @@ export function Message(rawProps: MessageProps) {
       </Show>
 
       {/* The turn's body, in the order it happened: prose, then the tool burst it led into, then
-          the next prose… `Index` (position-keyed), for the same reason as Thread/MarkdownView: the
+          the next prose… `<For keyed={false}>` (position-keyed), for the same reason as
+           Thread/MarkdownView: the
           store replaces the TAIL segment object on every fold, so keying by identity would
           dispose+remount the streaming segment per token — and remounting an earlier ToolCallList
           would also reset its collapse state. Segments only append and only the tail changes, so
           position keying is exact. Each `tools` segment gets its own ToolCallList — its own
           header count and its own collapse, scoped to that burst. */}
-      <Index each={segments()}>
+      <For each={segments()} keyed={false}>
         {(segment) => (
           <Switch>
             <Match when={segment().kind === 'text'}>
               <Show
-                when={showMarkdown(props.role)}
+                when={showMarkdown(rawProps.role)}
                 fallback={<p class="dz-message__text">{segmentText(segment())}</p>}
               >
                 <MarkdownView text={segmentText(segment())} />
@@ -176,20 +177,20 @@ export function Message(rawProps: MessageProps) {
             </Match>
             <Match when={segment().kind === 'tools'}>
               {/* Renders nothing at all for an empty group — no empty list node. */}
-              <ToolCallList calls={segmentCalls(segment())} streaming={props.streaming} />
+              <ToolCallList calls={segmentCalls(segment())} streaming={streaming()} />
             </Match>
           </Switch>
         )}
-      </Index>
+      </For>
 
-      <Show when={props.edits.length > 0}>
+      <Show when={edits().length > 0}>
         <p class="dz-message__edits">
           <Icon name="check" size="sm" />
-          {editsSummary(props.edits.length)}
+          {editsSummary(edits().length)}
         </p>
       </Show>
 
-      <Show when={props.error}>
+      <Show when={rawProps.error}>
         {(message) => (
           <p class="dz-message__error">
             <Icon name="warning" size="sm" />

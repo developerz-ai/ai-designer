@@ -78,18 +78,19 @@ export function ModelPicker() {
   // Moving DOM focus onto the active item is the one thing a menu cannot express declaratively;
   // it runs off the two signals that define "where focus belongs" rather than from an event
   // handler, so open-at-index and arrow-move share a single path.
-  createEffect(() => {
-    if (!open()) return;
-    // The menu opens onto the SEARCH field — that is where a keystroke should land when the
-    // catalogue is 300 entries long. Focus only moves onto a row once the user arrows.
-    if (!navigating()) {
-      searchEl?.focus();
-      return;
-    }
-    // Read the index inside the effect so it stays a tracked dependency of this computation.
-    const index = activeIndex();
-    menuEl?.querySelectorAll<HTMLButtonElement>('.dz-modelpicker__item')[index]?.focus();
-  });
+  createEffect(
+    () => ({ open: open(), navigating: navigating(), index: activeIndex() }),
+    ({ open: isOpen, navigating: isNavigating, index }) => {
+      if (!isOpen) return;
+      // The menu opens onto the SEARCH field — that is where a keystroke should land when the
+      // catalogue is 300 entries long. Focus only moves onto a row once the user arrows.
+      if (!isNavigating) {
+        searchEl?.focus();
+        return;
+      }
+      menuEl?.querySelectorAll<HTMLButtonElement>('.dz-modelpicker__item')[index]?.focus();
+    },
+  );
 
   function openMenu(index: number): void {
     if (noModels()) return;
@@ -178,7 +179,7 @@ export function ModelPicker() {
         ref={triggerEl}
         disabled={noModels()}
         aria-haspopup="menu"
-        aria-expanded={open()}
+        aria-expanded={open() ? 'true' : 'false'}
         aria-controls={open() ? MENU_ID : undefined}
         onClick={() => (open() ? closeMenu() : openMenu(currentIndex()))}
         onKeyDown={onTriggerKeyDown}
@@ -199,8 +200,7 @@ export function ModelPicker() {
             is in the field or focus has moved onto a row, and a handler on a plain div is a
             static-element interaction. */}
         <div
-          class="dz-modelpicker__popover"
-          classList={{ 'is-leaving': presence.leaving() }}
+          class={['dz-modelpicker__popover', { 'is-leaving': presence.leaving() }]}
           // Out of the tab order while it animates away: Tab right after a close would otherwise
           // land in the search field of a menu that is already gone.
           inert={presence.leaving()}
@@ -238,7 +238,7 @@ export function ModelPicker() {
                   type="button"
                   role="menuitemradio"
                   class="dz-modelpicker__item"
-                  aria-checked={m.id === settings.model}
+                  aria-checked={m.id === settings.model ? 'true' : 'false'}
                   tabindex={i() === activeIndex() ? 0 : -1}
                   onClick={() => pick(m.id)}
                 >

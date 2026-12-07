@@ -6,8 +6,8 @@
 // because "a big paste becomes a chip" is a claim about the whole path, not about a mock. Only the
 // codec below it is faked.
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import type { Setter } from 'solid-js';
-import type { SetStoreFunction } from 'solid-js/store';
+import type { Setter, StoreSetter } from 'solid-js';
+import { flush } from 'solid-js';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   ATTACHMENT_ONLY_TEXT,
@@ -73,17 +73,14 @@ vi.mock('@/entrypoints/sidepanel/stores/focus', async () => {
 });
 
 vi.mock('@/entrypoints/sidepanel/stores/settings', async () => {
-  const { createStore } = await import('solid-js/store');
-  const [settings, setSettings] = createStore({
-    model: null as string | null,
-    models: [] as { id: string; name: string }[],
-  });
+  const { createStore } = await import('solid-js');
+  const [settings, setSettings] = createStore({ model: null, models: [] });
   return { settings, switchModel: vi.fn(), __setSettings: setSettings };
 });
 
 const chat = chatStore as unknown as { send: Mock; __setStreaming: Setter<boolean> };
 const settings = settingsStore as unknown as {
-  __setSettings: SetStoreFunction<{ model: string | null; models: { id: string; name: string }[] }>;
+  __setSettings: StoreSetter<{ model: string | null; models: { id: string; name: string }[] }>;
 };
 
 const PLACEHOLDER = 'Tell the agent what to change…';
@@ -99,21 +96,29 @@ function png(name = 'mockup.png'): File {
 }
 
 /** `fireEvent` returns false when a handler called `preventDefault()` — which is exactly the
- *  question for a paste: was it intercepted, or did it fall through to the field? */
+ *  question for a paste: was it intercepted, or did it fall through to the field?
+ *  Solid 2 applies signal writes from event handlers on the next flush, so every caller that
+ *  asserts on the attachment store or rendered DOM flushes before reading. */
 function paste(text: string, files: File[] = []): boolean {
-  return fireEvent.paste(input(), {
+  const result = fireEvent.paste(input(), {
     clipboardData: {
       files,
       types: files.length > 0 ? ['Files'] : ['text/plain'],
       getData: () => text,
     },
   });
+  flush();
+  return result;
 }
 
 beforeEach(() => {
   attachmentStore.clearAttachments();
   chat.__setStreaming(false);
-  settings.__setSettings({ model: null, models: [] });
+  settings.__setSettings((draft) => {
+    draft.model = null;
+    draft.models = [];
+  });
+  flush();
   chat.send.mockClear();
   chat.send.mockResolvedValue(true);
   encode.mockClear();
@@ -144,6 +149,7 @@ describe('Composer — paste', () => {
     paste(`${BIG}2`);
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Pasted text 1' }));
+    flush();
 
     expect(attachmentStore.attachments().map((a) => a.name)).toEqual(['Pasted text 2']);
   });
@@ -217,6 +223,7 @@ describe('Composer — send gate', () => {
     render(() => <Composer />);
     paste(BIG);
     fireEvent.input(input(), { target: { value: 'match this hero' } });
+    flush();
 
     fireEvent.keyDown(input(), { key: 'Enter' });
     await vi.waitFor(() => expect(chat.send).toHaveBeenCalled());
@@ -228,6 +235,7 @@ describe('Composer — send gate', () => {
   it('passes no attachments key at all when nothing is attached', async () => {
     render(() => <Composer />);
     fireEvent.input(input(), { target: { value: 'just words' } });
+    flush();
 
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await vi.waitFor(() => expect(chat.send).toHaveBeenCalled());

@@ -1,4 +1,4 @@
-import { createComputed, createSignal, onCleanup } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 
 // Exit animations for things that unmount.
 //
@@ -32,14 +32,20 @@ export interface Presence {
  */
 export function createPresence(open: () => boolean, exitMs: number = EXIT_MS): Presence {
   const [leaving, setLeaving] = createSignal(false);
-  const [mounted, setMounted] = createSignal(open());
+  // `mounted` is derived, not a second source signal: the `<Show>` and any focus effects read the
+  // same reactive value at the same time. A signal written from the effect's deferred apply phase
+  // could leave those two out of step (focus running before the node is in the DOM). During the
+  // exit window `leaving` keeps the node mounted until the timer clears it.
+  const isOpen = createMemo(() => open());
+  const [expired, setExpired] = createSignal(false);
+  const mounted = createMemo(() => (isOpen() || leaving()) && !expired());
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let wasOpen = open();
+  // Seed outside a tracking scope: `open` is the caller's signal, and a bare read here would
+  // trigger Solid 2's strict-read-untracked diagnostic at the component boundary.
+  let wasOpen = false;
 
-  // Keep mounted state independent of the source: a derived open memo can notify a Show before
-  // this computation observes the close, otherwise removing the node before leaving is set.
-  createComputed(() => {
-    const isOpen = open();
+  // Only `open()` is read while tracking; every write and the timer live in the apply phase.
+  createEffect(isOpen, (isOpen) => {
     if (isOpen === wasOpen) return;
     wasOpen = isOpen;
     clearTimeout(timer);
@@ -47,12 +53,12 @@ export function createPresence(open: () => boolean, exitMs: number = EXIT_MS): P
       // Re-opening during the exit window cancels it, or the node unmounts out from under a menu
       // the user has just re-triggered.
       setLeaving(false);
-      setMounted(true);
+      setExpired(false);
       return;
     }
     setLeaving(true);
     timer = setTimeout(() => {
-      setMounted(false);
+      setExpired(true);
       setLeaving(false);
     }, exitMs);
   });
@@ -61,5 +67,8 @@ export function createPresence(open: () => boolean, exitMs: number = EXIT_MS): P
   // the timer to fire against a disposed scope.
   onCleanup(() => clearTimeout(timer));
 
-  return { mounted, leaving };
+  // `isOpen` is a memo, not a component-owned accessor: hand callers a plain function so Solid's
+  // strict-read-untracked diagnostic does not flag a reactive value read at a component boundary.
+  // Only `mounted` and `leaving` are meant to be read in JSX.
+  return { mounted, leaving: () => leaving() };
 }

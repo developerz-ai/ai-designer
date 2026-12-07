@@ -146,7 +146,7 @@ export function ModelCombobox(props: ModelComboboxProps) {
         autocomplete="off"
         spellcheck={false}
         aria-autocomplete="list"
-        aria-expanded={open()}
+        aria-expanded={open() ? 'true' : 'false'}
         aria-controls={open() ? listId : undefined}
         disabled={props.loading}
         placeholder={i18n.t('settings.model.placeholder')}
@@ -154,7 +154,9 @@ export function ModelCombobox(props: ModelComboboxProps) {
         onInput={onInput}
         onKeyDown={onKeyDown}
         onBlur={onBlur}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          setOpen(true);
+        }}
       />
       <button
         type="button"
@@ -179,15 +181,19 @@ export function ModelCombobox(props: ModelComboboxProps) {
               <button
                 type="button"
                 role="option"
-                class="dz-modelcombo__option"
-                classList={{
+                class={{
+                  'dz-modelcombo__option': true,
                   'is-active': i() === activeIndex(),
                   'is-custom': id === custom(),
                 }}
-                aria-selected={id === props.value}
+                aria-selected={id === props.value ? 'true' : 'false'}
                 tabindex={-1}
-                onMouseDown={(e) => e.preventDefault()} // commit on click, not on the blur it causes
-                onClick={() => commit(id)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                }} // commit on click, not on the blur it causes
+                onClick={() => {
+                  commit(id);
+                }}
               >
                 <Show
                   when={id !== custom()}

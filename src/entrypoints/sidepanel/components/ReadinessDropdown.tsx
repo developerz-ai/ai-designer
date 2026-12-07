@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { i18n } from '#i18n';
 import {
   initOverlayStore,
@@ -84,7 +84,7 @@ export function ReadinessDropdown(props: ReadinessDropdownProps) {
     () => setOpen(false),
   );
 
-  onMount(() => {
+  onSettled(() => {
     initReadinessStore();
     initSessionStore();
     initOverlayStore();
@@ -173,10 +173,11 @@ export function ReadinessDropdown(props: ReadinessDropdownProps) {
     <div class="dz-readiness" ref={rootEl}>
       <button
         type="button"
-        class="dz-readiness__pill"
-        classList={{ 'is-ready': ready() || running() }}
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open()}
+        class={{ 'dz-readiness__pill': true, 'is-ready': ready() || running() }}
+        onClick={() => {
+          setOpen((v) => !v);
+        }}
+        aria-expanded={open() ? 'true' : 'false'}
       >
         <Icon name={pillIcon()} size="sm" class="dz-icon--fixed" />
         <span>{label()}</span>
@@ -259,7 +260,7 @@ export function ReadinessDropdown(props: ReadinessDropdownProps) {
               type="button"
               class="dz-readiness__switch"
               role="switch"
-              aria-checked={overlayEnabled()}
+              aria-checked={overlayEnabled() ? 'true' : 'false'}
               onClick={() => void setOverlayEnabled(!overlayEnabled())}
             >
               <span class="dz-readiness__rowtext">
@@ -267,8 +268,7 @@ export function ReadinessDropdown(props: ReadinessDropdownProps) {
                 <small class="dz-readiness__rowdetail">{i18n.t('readiness.overlay.detail')}</small>
               </span>
               <span
-                class="dz-readiness__track"
-                classList={{ 'is-on': overlayEnabled() }}
+                class={{ 'dz-readiness__track': true, 'is-on': overlayEnabled() }}
                 aria-hidden="true"
               >
                 <span class="dz-readiness__knob" />

@@ -59,7 +59,7 @@ export function MentionMenu(props: MentionMenuProps) {
   // blank or jumped menu — or not at all, since `<Show>` below unmounts on zero rows.
   const shown = createMemo<StableSelector[]>(
     (prev) => (props.leaving ? prev : filterMentions(props.items, props.query)),
-    [],
+    { loadingValue: [] },
   );
 
   return (
@@ -71,8 +71,7 @@ export function MentionMenu(props: MentionMenuProps) {
           a button and must not be a tab stop, and wrapping a real `<button>` in a `role="option"`
           gives the row two conflicting semantics. */}
       <div
-        class="dz-mention"
-        classList={{ 'is-leaving': props.leaving }}
+        class={{ 'dz-mention': true, 'is-leaving': props.leaving }}
         inert={props.leaving}
         id="dz-mention-list"
         role="listbox"
@@ -91,11 +90,10 @@ export function MentionMenu(props: MentionMenuProps) {
             // biome-ignore lint/a11y/useFocusableInteractive: activedescendant listbox — see above
             <div
               id={`dz-mention-${i()}`}
-              class="dz-mention__row"
-              classList={{ 'is-active': i() === props.active }}
+              class={{ 'dz-mention__row': true, 'is-active': i() === props.active }}
               role="option"
               tabindex="-1"
-              aria-selected={i() === props.active}
+              aria-selected={i() === props.active ? 'true' : 'false'}
               onMouseDown={(e) => {
                 e.preventDefault();
                 props.onPick(sel);

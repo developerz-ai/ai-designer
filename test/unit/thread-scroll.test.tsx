@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import { isNearBottom, Thread } from '@/entrypoints/sidepanel/components/chat/Thread';
 import type { ChatMessage } from '@/entrypoints/sidepanel/stores/chat';
@@ -52,6 +52,7 @@ describe('<Thread> stick-to-bottom', () => {
 
     metrics.grow(1000); // the new bubble is far taller than the 80px band
     setMessages([msg('a', 'hi'), msg('b', 'a very long reply')]);
+    flush();
     await microtask();
 
     expect(list.scrollTop).toBe(1000);
@@ -69,6 +70,7 @@ describe('<Thread> stick-to-bottom', () => {
 
     metrics.grow(1200);
     setMessages([msg('a', 'hi there')]);
+    flush();
     await microtask();
 
     expect(list.scrollTop).toBe(200);

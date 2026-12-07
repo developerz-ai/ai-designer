@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DebugLogView } from '@/entrypoints/sidepanel/components/DebugLogView';
 import { fetchDebugLog } from '@/entrypoints/sidepanel/stores/debug-log';
@@ -153,6 +154,7 @@ describe('DebugLogView', () => {
     await screen.findByRole('dialog');
 
     fireEvent.click(screen.getByRole('button', { name: /^close$/i }));
+    flush();
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -163,6 +165,7 @@ describe('DebugLogView', () => {
     const dialog = await screen.findByRole('dialog');
 
     fireEvent.keyDown(dialog, { key: 'Escape' });
+    flush();
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -173,6 +176,7 @@ describe('DebugLogView', () => {
     await screen.findByRole('dialog');
 
     fireEvent.click(screen.getByRole('button', { name: /close log viewer/i }));
+    flush();
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

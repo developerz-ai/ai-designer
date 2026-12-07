@@ -2,6 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderConversationMessages } from '@/entrypoints/sidepanel/stores/history';
 import type { Conversation, ConversationSummary, PanelToSw } from '@/shared/messages';
 
+/** vi.resetModules() loads a fresh Solid graph; the dynamic import targets the live one. */
+async function flushFresh(): Promise<void> {
+  const { flush } = await import('solid-js');
+  flush();
+}
+
 // Pure flattening: mirrors test/unit/mcp-panel-store.test.ts's split between mock-free pure
 // coverage and RPC-level dispatch coverage.
 
@@ -152,6 +158,7 @@ describe('history store actions', () => {
     expect(store.selected()).toEqual(base);
 
     store.closeConversation();
+    await flushFresh();
     expect(store.selected()).toBeNull();
   });
 
@@ -182,6 +189,8 @@ describe('history store actions', () => {
     expect(store.selected()).not.toBeNull();
 
     await store.deleteConversation('c1');
+    await new Promise((r) => setTimeout(r, 0));
+    await flushFresh();
 
     expect(store.conversations()).toEqual([]);
     expect(store.selected()).toBeNull();
@@ -198,6 +207,8 @@ describe('history store actions', () => {
 
     await store.hydrateHistory();
     await store.deleteConversation('c1');
+    await new Promise((r) => setTimeout(r, 0));
+    await flushFresh();
 
     expect(store.conversations()).toEqual([summary]);
     expect(store.error()).toBe('Delete failed');

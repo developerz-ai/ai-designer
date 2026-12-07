@@ -1,5 +1,5 @@
 import { render } from '@solidjs/testing-library';
-import { createSignal, onCleanup } from 'solid-js';
+import { createSignal, flush, onCleanup } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { dismissOnOutsidePress } from '@/entrypoints/sidepanel/components/dismiss';
 
@@ -65,6 +65,7 @@ describe('dismissOnOutsidePress', () => {
     expect(close).toHaveBeenCalledTimes(1);
 
     setOpen(false);
+    flush();
     press(outside);
     expect(close).toHaveBeenCalledTimes(1); // still 1 — the listener is gone
   });

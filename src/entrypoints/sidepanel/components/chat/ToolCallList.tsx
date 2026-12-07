@@ -150,8 +150,10 @@ export function ToolCallList(props: ToolCallListProps) {
         <button
           type="button"
           class="dz-tool-call-list__header"
-          aria-expanded={open()}
-          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open() ? 'true' : 'false'}
+          onClick={() => {
+            setOpen((v) => !v);
+          }}
         >
           <Icon
             name={glyph()}
@@ -182,8 +184,10 @@ export function ToolCallList(props: ToolCallListProps) {
               const outcome = () => toolCallOutcome(call, streaming());
               return (
                 <li
-                  class="dz-tool-call-list__item"
-                  classList={{ [`dz-tool-call-list__item--${outcome()}`]: true }}
+                  class={{
+                    'dz-tool-call-list__item': true,
+                    [`dz-tool-call-list__item--${outcome()}`]: true,
+                  }}
                   data-status={outcome()}
                 >
                   <ToolChip

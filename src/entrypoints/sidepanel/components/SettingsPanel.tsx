@@ -1,4 +1,4 @@
-import { For, onMount, Show } from 'solid-js';
+import { For, onSettled, Show } from 'solid-js';
 import { i18n } from '#i18n';
 import type { BudgetPreset } from '@/shared/messages';
 import { openOnboarding } from '../stores/onboarding';
@@ -46,7 +46,7 @@ export interface SettingsPanelProps {
 
 export function SettingsPanel(props: SettingsPanelProps = {}) {
   let keyInput!: HTMLInputElement;
-  onMount(() => {
+  onSettled(() => {
     void hydrate();
   });
 
@@ -209,8 +209,8 @@ export function SettingsPanel(props: SettingsPanelProps = {}) {
           {i18n.t('settings.save')}
         </button>
         <p
-          class="dz-settings__status"
-          classList={{
+          class={{
+            'dz-settings__status': true,
             'is-ok': settings.saveStatus === 'valid',
             'is-bad': settings.saveStatus === 'invalid',
           }}

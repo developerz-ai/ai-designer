@@ -1,4 +1,4 @@
-import { createMemo, For, onMount, Show } from 'solid-js';
+import { createMemo, For, onSettled, Show } from 'solid-js';
 import { i18n } from '#i18n';
 import type { ReadinessState } from '@/shared/messages';
 import { DOCS_URL, PRIVACY_URL } from '../../../shared/links';
@@ -91,7 +91,7 @@ export interface OnboardingProps {
 // started" persist the dismissal.
 export function Onboarding(props: OnboardingProps) {
   let cardRef!: HTMLDivElement;
-  onMount(() => {
+  onSettled(() => {
     initReadinessStore();
     // Move focus into the modal so `aria-modal` is actually enforced — otherwise a keyboard user
     // could Tab straight to the tab-shell controls rendered beneath the overlay.
@@ -129,8 +129,7 @@ export function Onboarding(props: OnboardingProps) {
 
   return (
     <div
-      class="dz-onboarding"
-      classList={{ 'is-leaving': props.leaving }}
+      class={{ 'dz-onboarding': true, 'is-leaving': props.leaving }}
       // Inert while it fades: a dismissed modal must stop trapping focus and taking clicks.
       inert={props.leaving}
       data-testid="first-run-onboarding"
@@ -149,9 +148,7 @@ export function Onboarding(props: OnboardingProps) {
             communicate at a glance. */}
         <div class="dz-onboarding__progress" aria-hidden="true">
           <For each={steps()}>
-            {(step) => (
-              <span class="dz-onboarding__segment" classList={{ 'is-filled': step.done }} />
-            )}
+            {(step) => <span class={{ 'dz-onboarding__segment': true, 'is-filled': step.done }} />}
           </For>
         </div>
 
@@ -167,8 +164,11 @@ export function Onboarding(props: OnboardingProps) {
           <For each={steps()}>
             {(step, i) => (
               <li
-                class="dz-onboarding__step"
-                classList={{ 'is-done': step.done, 'is-current': step.current }}
+                class={{
+                  'dz-onboarding__step': true,
+                  'is-done': step.done,
+                  'is-current': step.current,
+                }}
               >
                 <span class="dz-onboarding__stepnum" aria-hidden="true">
                   <Show when={step.done} fallback={i() + 1}>

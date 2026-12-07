@@ -1,5 +1,12 @@
+import { flush as flushSolid } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelToSw, StableSelector, SwToPanel } from '@/shared/messages';
+
+/** vi.resetModules() loads a fresh Solid graph; the dynamic import targets the live one. */
+async function flushFresh(): Promise<void> {
+  const { flush } = await import('solid-js');
+  flush();
+}
 
 // A picked element belongs to the page it was picked on. `focus`/`focus-multi` pushes carry no
 // tab, so the store records the active tab when they arrive and hides them on any other tab —
@@ -57,7 +64,10 @@ async function storeOnTab1() {
   focus.initFocusStore();
   await flush(); // the initial active-tab query
   emit({ type: 'focus', selector: PIN, xpath: '/html/body/a', rect: RECT });
+  await Promise.resolve(); // async push parsing
   emit({ type: 'focus-multi', selectors: [MULTI] });
+  await Promise.resolve(); // async push parsing
+  flushSolid();
   return focus;
 }
 
@@ -67,11 +77,13 @@ describe('focus references are tab-scoped', () => {
     expect(focus.selector()).toEqual(PIN);
 
     activate(2);
+    await flushFresh();
     expect(focus.selector()).toBeNull();
     expect(focus.xpath()).toBeNull();
     expect(focus.multiSelectors()).toEqual([]);
 
     activate(1);
+    await flushFresh();
     expect(focus.selector()).toEqual(PIN);
     expect(focus.multiSelectors()).toEqual([MULTI]);
   });
@@ -80,16 +92,22 @@ describe('focus references are tab-scoped', () => {
     const focus = await storeOnTab1();
     activate(2);
     emit({ type: 'picker-state', active: false });
+    await flush(); // drain the async push parsing + reactive effects
+    await flushFresh();
 
     activate(1);
+    await flushFresh();
     expect(focus.selector()).toEqual(PIN);
   });
 
   it('a pick on tab B starts from B, never resurfacing A references beside it', async () => {
     const focus = await storeOnTab1();
     activate(2);
+    await flushFresh(); // commit the tab switch in the fresh graph
     const other: StableSelector = { strategy: 'id', value: '#b', fragile: false };
     emit({ type: 'focus', selector: other, rect: RECT });
+    await flush(); // drain the async push parsing + reactive effects
+    await flushFresh();
 
     expect(focus.selector()).toEqual(other);
     expect(focus.multiSelectors()).toEqual([]);
@@ -98,6 +116,7 @@ describe('focus references are tab-scoped', () => {
   it('ignores tab activations in other windows', async () => {
     const focus = await storeOnTab1();
     activate(5, 42);
+    await flushFresh();
     expect(focus.selector()).toEqual(PIN);
   });
 });
@@ -110,6 +129,7 @@ describe('picker RPCs check ok', () => {
       const focus = await import('@/entrypoints/sidepanel/stores/focus');
 
       await focus[action]();
+      await flushFresh();
 
       expect(focus.error()).toBeTruthy();
     },

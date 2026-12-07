@@ -8,8 +8,8 @@
 // primitive it stands in for — the component only re-renders if `streaming`/`selector` are real
 // signals.
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import type { Setter } from 'solid-js';
-import type { SetStoreFunction } from 'solid-js/store';
+import type { Setter, StoreSetter } from 'solid-js';
+import { flush } from 'solid-js';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { Composer } from '@/entrypoints/sidepanel/components/chat/Composer';
 import * as chatStore from '@/entrypoints/sidepanel/stores/chat';
@@ -61,7 +61,7 @@ vi.mock('@/entrypoints/sidepanel/stores/focus', async () => {
 });
 
 vi.mock('@/entrypoints/sidepanel/stores/settings', async () => {
-  const { createStore } = await import('solid-js/store');
+  const { createStore } = await import('solid-js');
   const [settings, setSettings] = createStore({
     model: null as string | null,
     models: [] as { id: string; name: string }[],
@@ -82,7 +82,7 @@ const focus = focusStore as unknown as {
   __setPickerActive: Setter<boolean>;
 };
 const settings = settingsStore as unknown as {
-  __setSettings: SetStoreFunction<{ model: string | null; models: { id: string; name: string }[] }>;
+  __setSettings: StoreSetter<{ model: string | null; models: { id: string; name: string }[] }>;
 };
 
 const PICKED: StableSelector = {
@@ -99,13 +99,20 @@ function input(): HTMLTextAreaElement {
 
 function type(text: string): void {
   fireEvent.input(input(), { target: { value: text } });
+  // Solid 2 applies event-handler signal writes on the next flush, so assertions on the
+  // rendered result must drain that write before reading the DOM.
+  flush();
 }
 
 beforeEach(() => {
   chat.__setStreaming(false);
   focus.__setSelector(null);
   focus.__setPickerActive(false);
-  settings.__setSettings({ model: null, models: [] });
+  settings.__setSettings((draft) => {
+    draft.model = null;
+    draft.models = [];
+  });
+  flush();
   chat.send.mockClear();
   chat.stopTurn.mockClear();
   focus.startPicker.mockClear();
@@ -153,9 +160,11 @@ describe('Composer — accessible names', () => {
       screen.getByRole('button', { name: 'Pick an element to attach as context' });
 
     focus.__setSelector(PICKED);
+    flush();
     expect(attach()).toHaveAttribute('aria-pressed', 'false');
 
     focus.__setPickerActive(true);
+    flush();
     expect(attach()).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -172,6 +181,7 @@ describe('Composer — accessible names', () => {
     expect(focus.startPicker).toHaveBeenCalledOnce();
 
     focus.__setPickerActive(true);
+    flush();
     fireEvent.click(attach());
 
     expect(focus.disarmPicker).toHaveBeenCalledOnce();
@@ -180,6 +190,7 @@ describe('Composer — accessible names', () => {
     expect(focus.stopPicker).not.toHaveBeenCalled();
 
     focus.__setPickerActive(false);
+    flush();
     expect(attach()).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(attach());
     expect(focus.startPicker).toHaveBeenCalledTimes(2);
@@ -205,6 +216,7 @@ describe('Composer — send/stop is one slot', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
 
     chat.__setStreaming(true);
+    flush();
 
     // Exactly `Stop` — e2e scopes this to `.dz-composer` because the header toggle shares it.
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
@@ -214,6 +226,7 @@ describe('Composer — send/stop is one slot', () => {
   it('keeps Stop enabled and dispatches stopTurn', () => {
     render(() => <Composer />);
     chat.__setStreaming(true);
+    flush();
     const stop = screen.getByRole('button', { name: 'Stop' });
 
     expect(stop).toBeEnabled();
@@ -227,6 +240,7 @@ describe('Composer — send/stop is one slot', () => {
     render(() => <Composer />);
     input().focus();
     chat.__setStreaming(true);
+    flush();
 
     expect(input()).toBeEnabled();
     expect(input()).not.toHaveAttribute('readonly');
@@ -256,6 +270,7 @@ describe('Composer — send dispatch', () => {
   it('passes the pinned element as the third argument to send()', () => {
     render(() => <Composer />);
     focus.__setSelector(PICKED);
+    flush();
     type('make this bigger');
 
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -272,6 +287,7 @@ describe('Composer — send dispatch', () => {
     render(() => <Composer />);
     type('ship it');
     fireEvent.keyDown(input(), { key: 'Enter' });
+    flush();
 
     expect(chat.send).toHaveBeenCalledExactlyOnceWith('ship it', undefined, undefined, undefined);
     expect(input()).toHaveValue('');
@@ -285,6 +301,7 @@ describe('Composer — send dispatch', () => {
     render(() => <Composer />);
     type('make the hero red');
     fireEvent.keyDown(input(), { key: 'Enter' });
+    flush();
     expect(input()).toHaveValue('');
 
     await vi.waitFor(() => expect(input()).toHaveValue('make the hero red'));

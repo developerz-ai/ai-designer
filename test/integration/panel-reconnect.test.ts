@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelToSw, SwToPanel } from '@/shared/messages';
 
+/** vi.resetModules() loads a fresh Solid graph; the dynamic import targets the live one. */
+async function flushFresh(): Promise<void> {
+  const { flush } = await import('solid-js');
+  flush();
+}
+
 // Integration (#165 S5): what a panel knows AFTER it (re)connects to a service worker it did not
 // start with. Two failures live here, both cross-world:
 //
@@ -105,6 +111,8 @@ describe('panel reopened while a turn is running', () => {
     chat.initChatStore();
     await chat.send('make the hero bigger');
     latest().emit({ type: 'token', text: 'working' } satisfies SwToPanel);
+    await vi.advanceTimersByTimeAsync(0); // stream handler is async, fake timers
+    await flushFresh();
     expect(chat.messages().at(-1)?.streaming).toBe(true);
 
     session.initSessionStore();
@@ -127,7 +135,9 @@ describe('panel reopened while a turn is running', () => {
     chat.initChatStore();
     chat.initChatStore();
     latest().emit({ type: 'token', text: 'hi' } satisfies SwToPanel);
+    await vi.advanceTimersByTimeAsync(0); // stream handler is async, fake timers
 
+    await flushFresh();
     expect(chat.messages()).toHaveLength(1);
     expect(chat.messages()[0]?.text).toBe('hi');
   });

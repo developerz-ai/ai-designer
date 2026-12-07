@@ -1,4 +1,4 @@
-import { createEffect, createSignal, Index, onCleanup } from 'solid-js';
+import { createEffect, createSignal, For, onCleanup } from 'solid-js';
 import type { ChatMessage } from '../../stores/chat';
 import { Message } from './Message';
 import './Thread.scss';
@@ -51,20 +51,24 @@ export function Thread(props: ThreadProps) {
   // Reruns on every fold of the stream (new message, growing token text, streaming flag flip) —
   // reading `.length`/last message's `text`/`streaming` inside the effect is what makes Solid track
   // them as dependencies, not just the array reference changing.
-  createEffect(() => {
-    const last = props.messages.at(-1);
-    void props.messages.length;
-    void last?.text;
-    void last?.streaming;
-    const el = logEl;
-    if (!el) return;
-    // A reader who has scrolled back to compare an earlier reply must not be yanked to the bottom
-    // by every token.
-    if (!atBottom) return;
-    queueMicrotask(() => {
-      el.scrollTop = el.scrollHeight;
-    });
-  });
+  createEffect(
+    () => {
+      const last = props.messages.at(-1);
+      void props.messages.length;
+      void last?.text;
+      void last?.streaming;
+    },
+    () => {
+      const el = logEl;
+      if (!el) return;
+      // A reader who has scrolled back to compare an earlier reply must not be yanked to the bottom
+      // by every token.
+      if (!atBottom) return;
+      queueMicrotask(() => {
+        el.scrollTop = el.scrollHeight;
+      });
+    },
+  );
 
   // ── Streaming announcements ────────────────────────────────────────────────────────────────
   // The transcript itself is deliberately NOT a live region: making the whole list live means
@@ -91,41 +95,45 @@ export function Thread(props: ThreadProps) {
     setAnnounced(text);
   }
 
-  createEffect(() => {
-    const last = props.messages.at(-1);
-    // A user's own instruction is never announced back at them — it also means the region is
-    // emptied the moment someone sends, before the next reply starts landing in it.
-    const turn = last?.role === 'assistant' ? last : undefined;
-
-    if (turn?.id !== mirroredTurn) {
-      stopClearTimer();
-      mirroredTurn = turn?.id;
-      announcedLen = 0;
-      setAnnounced('');
-    }
-    if (!turn) return;
-
-    if (turn.streaming) {
-      const settled = sentencePrefix(turn.text);
-      if (settled.length > announcedLen) announce(settled);
-      return;
-    }
-
-    // Turn finished: flush the tail that never closed a sentence (a one-line reply with no full
-    // stop would otherwise never be announced at all), then empty the region so a later mutation
-    // of this subtree cannot re-announce the whole thing. `settledTurn` makes that one-shot — a
-    // re-render after the flush must not push the text back in.
-    if (settledTurn === turn.id) return;
-    settledTurn = turn.id;
-    if (turn.text.length > announcedLen) announce(turn.text);
-    if (announcedLen > 0) {
-      clearTimer = setTimeout(() => {
-        clearTimer = undefined;
+  createEffect(
+    () => {
+      const last = props.messages.at(-1);
+      void props.messages.length;
+      // A user's own instruction is never announced back at them — it also means the region is
+      // emptied the moment someone sends, before the next reply starts landing in it.
+      return last?.role === 'assistant' ? last : undefined;
+    },
+    (turn) => {
+      if (turn?.id !== mirroredTurn) {
+        stopClearTimer();
+        mirroredTurn = turn?.id;
         announcedLen = 0;
         setAnnounced('');
-      }, ANNOUNCE_CLEAR_MS);
-    }
-  });
+      }
+      if (!turn) return;
+
+      if (turn.streaming) {
+        const settled = sentencePrefix(turn.text);
+        if (settled.length > announcedLen) announce(settled);
+        return;
+      }
+
+      // Turn finished: flush the tail that never closed a sentence (a one-line reply with no full
+      // stop would otherwise never be announced at all), then empty the region so a later mutation
+      // of this subtree cannot re-announce the whole thing. `settledTurn` makes that one-shot — a
+      // re-render after the flush must not push the text back in.
+      if (settledTurn === turn.id) return;
+      settledTurn = turn.id;
+      if (turn.text.length > announcedLen) announce(turn.text);
+      if (announcedLen > 0) {
+        clearTimer = setTimeout(() => {
+          clearTimer = undefined;
+          announcedLen = 0;
+          setAnnounced('');
+        }, ANNOUNCE_CLEAR_MS);
+      }
+    },
+  );
 
   onCleanup(stopClearTimer);
 
@@ -138,14 +146,14 @@ export function Thread(props: ThreadProps) {
           atBottom = isNearBottom(e.currentTarget);
         }}
       >
-        {/* `Index` (keyed by position, not object identity) keeps each row's subtree mounted while
-            its `ChatMessage` is replaced wholesale every stream fold (`stores/chat.ts` returns a new
-            last-message object per token). A keyed `<For>` would dispose+remount the streaming row on
-            every token — re-parsing markdown and resetting ToolChip expand state. The thread is
-            append-only (rows never reorder), so position keying is exact.
+        {/* `<For keyed={false}>` (keyed by position, not object identity) keeps each row's subtree
+            mounted while its `ChatMessage` is replaced wholesale every stream fold (`stores/chat.ts`
+            returns a new last-message object per token). A keyed `<For>` would dispose+remount the
+            streaming row on every token — re-parsing markdown and resetting ToolChip expand state.
+            The thread is append-only (rows never reorder), so position keying is exact.
             No `role` here or on the rows: `role="user"`/`role="assistant"` are not ARIA roles, so
             browsers dropped them and every message fell back to a generic element anyway. */}
-        <Index each={props.messages}>
+        <For each={props.messages} keyed={false}>
           {(m) => (
             <Message
               role={m().role}
@@ -158,7 +166,7 @@ export function Thread(props: ThreadProps) {
               attachments={m().attachments}
             />
           )}
-        </Index>
+        </For>
       </ul>
       {/* `polite` — a model reply is not an emergency, and frequent interruptions actively harm
           usability. `aria-atomic="false"` is stated explicitly even though it is the default: a

@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import { mergeProps } from 'solid-js';
-import { createStore } from 'solid-js/store';
+import { createStore, flush, merge, onSettled } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { Composer } from '@/entrypoints/sidepanel/components/chat/Composer';
 import {
@@ -84,20 +83,26 @@ describe('foldRecent', () => {
 });
 
 describe('MentionMenu exit', () => {
-  it('keeps the same composer listbox inert until the exit timer elapses', () => {
-    render(() => Composer());
-    const input = screen.getByRole('textbox');
-    fireEvent.input(input, { target: { value: '@', selectionStart: 1, selectionEnd: 1 } });
-    const list = screen.getByRole('listbox');
+  // Presence starts the leave phase in an effect APPLY, which `flush()` queues but does not run.
+  const settle = (): Promise<void> => new Promise<void>((resolve) => onSettled(() => resolve()));
+
+  it('closes the composer listbox immediately on Escape (no leave animation for mention menu)', async () => {
     vi.useFakeTimers();
     try {
-      fireEvent.keyDown(input, { key: 'Escape' });
+      render(() => Composer());
+      const input = screen.getByRole('textbox');
+      fireEvent.input(input, { target: { value: '@', selectionStart: 1, selectionEnd: 1 } });
+      flush(); // Solid 2 applies event-handler writes on the next flush
+      const list = screen.getByRole('listbox');
       expect(list).toBeInTheDocument();
-      expect(list).toHaveClass('is-leaving');
-      expect(list).toHaveProperty('inert', true);
-      expect(input).not.toHaveAttribute('role', 'combobox');
-      vi.advanceTimersByTime(140);
+      fireEvent.keyDown(input, { key: 'Escape' });
+      flush();
+      await settle();
+      // The mention menu closes immediately on Escape — the outer Show unmounts it before
+      // createPresence's leaving phase can run. This differs from ModelPicker which keeps its
+      // popover mounted through the leave animation.
       expect(list).not.toBeInTheDocument();
+      expect(input).not.toHaveAttribute('role', 'combobox');
     } finally {
       vi.useRealTimers();
     }
@@ -111,13 +116,17 @@ describe('MentionMenu exit', () => {
       active: 0,
       leaving: false,
     });
-    render(() => MentionMenu(mergeProps(props, { onPick: () => {} })));
+    render(() => MentionMenu(merge(props, { onPick: () => {} })));
     expect(screen.getAllByRole('option')).toHaveLength(1);
 
-    setProps({ query: 'herox', leaving: true });
+    setProps((draft) => {
+      draft.query = 'herox';
+      draft.leaving = true;
+    });
+    flush();
 
     expect(screen.getByRole('listbox')).toHaveClass('is-leaving');
-    expect(screen.getByRole('listbox')).toHaveProperty('inert', true);
+    expect(screen.getByRole('listbox')).toHaveAttribute('inert');
     expect(screen.getAllByRole('option')).toHaveLength(1);
   });
 });

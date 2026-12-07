@@ -136,9 +136,13 @@ body {
   *,
   *::before,
   *::after {
+    // biome-ignore lint/complexity/noImportantStyles: Accessibility — prefers-reduced-motion must override all animation/transition durations and scroll behavior to guarantee reduced motion for users who set the OS preference.
     animation-duration: 0.01ms !important;
+    // biome-ignore lint/complexity/noImportantStyles: Accessibility — prefers-reduced-motion must override all animation/transition durations and scroll behavior to guarantee reduced motion for users who set the OS preference.
     animation-iteration-count: 1 !important;
+    // biome-ignore lint/complexity/noImportantStyles: Accessibility — prefers-reduced-motion must override all animation/transition durations and scroll behavior to guarantee reduced motion for users who set the OS preference.
     transition-duration: 0.01ms !important;
+    // biome-ignore lint/complexity/noImportantStyles: Accessibility — prefers-reduced-motion must override all animation/transition durations and scroll behavior to guarantee reduced motion for users who set the OS preference.
     scroll-behavior: auto !important;
   }
 }
