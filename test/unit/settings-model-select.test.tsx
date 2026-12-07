@@ -38,7 +38,7 @@ const MODELS = [
   { id: 'anthropic/claude-sonnet', name: 'Claude Sonnet' },
 ];
 
-function installChromeFake(provider: { config?: { baseURL: string; model: string } }): void {
+function installChromeFake(provider: { config?: { baseURL: string; model: string } }) {
   const sendMessage = vi.fn(async (raw: unknown) => {
     const msg = raw as PanelToSw;
     switch (msg.type) {
@@ -50,7 +50,14 @@ function installChromeFake(provider: { config?: { baseURL: string; model: string
         return { ok: true };
     }
   });
-  (globalThis as { chrome?: unknown }).chrome = { runtime: { sendMessage } };
+  (globalThis as { chrome?: unknown }).chrome = {
+    runtime: { sendMessage },
+    permissions: {
+      request: vi.fn().mockResolvedValue(true),
+      contains: vi.fn().mockResolvedValue(true),
+    },
+  };
+  return sendMessage;
 }
 
 const modelInput = () => screen.getByRole('combobox', { name: 'Model' }) as HTMLInputElement;
@@ -111,7 +118,7 @@ describe('SettingsPanel model combobox', () => {
   });
 
   it('accepts a pasted model id the endpoint never listed', async () => {
-    installChromeFake({});
+    const sendMessage = installChromeFake({});
     await mountPanel();
     await clickAndFlush(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(modelInput().value).toBe('openai/gpt-4o-mini'));
@@ -119,15 +126,25 @@ describe('SettingsPanel model combobox', () => {
 
     // A brand-new id absent from /models: the whole point of the free-text half of the control.
     fireEvent.input(modelInput(), { target: { value: 'minimax/hailuo-3' } });
+    await flushFresh();
     fireEvent.keyDown(modelInput(), { key: 'Enter' });
     await flushFresh();
 
     expect(modelInput().value).toBe('minimax/hailuo-3');
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    await clickAndFlush(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'save-provider',
+          config: expect.objectContaining({ model: 'minimax/hailuo-3' }),
+        }),
+      ),
+    );
   });
 
   it('commits a pasted id on blur too — clicking Save must not discard it', async () => {
-    installChromeFake({});
+    const sendMessage = installChromeFake({});
     await mountPanel();
 
     fireEvent.input(modelInput(), { target: { value: 'minimax/hailuo-3' } });
@@ -136,6 +153,15 @@ describe('SettingsPanel model combobox', () => {
     await flushFresh();
 
     expect(modelInput().value).toBe('minimax/hailuo-3');
+    await clickAndFlush(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'save-provider',
+          config: expect.objectContaining({ model: 'minimax/hailuo-3' }),
+        }),
+      ),
+    );
   });
 
   it('a saved model survives the list load — the default only fills an empty choice', async () => {

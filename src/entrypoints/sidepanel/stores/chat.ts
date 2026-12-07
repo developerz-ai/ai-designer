@@ -446,7 +446,7 @@ async function confirmTurnLiveness(): Promise<void> {
     setMessages(endStreaming);
     setStreaming(false);
     setActiveTurnId(null);
-    flushPendingRehydrate();
+    flushPendingRehydrate(keyed);
   } catch {
     // Transport hiccup — keep streaming; the next state push re-schedules the check.
   }
@@ -497,7 +497,7 @@ function onStreamWithKey(msg: SwToPanel, keyedTurnId: string | null): void {
   if (msg.type === 'turn-done') {
     setStreaming(false);
     setActiveTurnId(null);
-    flushPendingRehydrate();
+    flushPendingRehydrate(keyedTurnId);
   } else if (msg.type === 'error') {
     // Attributed (or turnless-while-idle) — terminal for the turn, but keep the turn key: the
     // SW still emits the settling `turn-done` (with the session's usage) after an error, and
@@ -507,7 +507,7 @@ function onStreamWithKey(msg: SwToPanel, keyedTurnId: string | null): void {
     if (msg.state !== 'running') {
       setStreaming(false);
       setActiveTurnId(null);
-      flushPendingRehydrate();
+      flushPendingRehydrate(keyedTurnId);
     } else if (msg.turnRunning === false && streaming()) {
       scheduleTurnLivenessCheck();
     }
@@ -538,7 +538,6 @@ export function initChatStore(): void {
     // switch needs that: reactivating the tab already shown (a focus bounce, a redundant event)
     // has nothing to re-key, and a post-turn rebuild would replace streamed text with the SW's
     // mid-turn thread, which does not hold the reply yet.
-    if (streaming() && info.tabId === viewTabId()) sameTabActivationThisTurn = true;
     if (streaming() && info.tabId !== viewTabId()) pendingRehydrate = true;
     retarget();
   });
@@ -553,29 +552,15 @@ let hydrateSeq = 0;
 // live turn outranks it. Remembered and re-fired when the turn settles, so the panel still ends
 // up on the tab the user is looking at.
 let pendingRehydrate = false;
-// Set by a same-tab activation during a turn: the view holds streamed text that the SW's persisted
-// thread cannot have yet, so no post-turn rebuild from that thread is allowed.
-let sameTabActivationThisTurn = false;
-// A deferred hydrate runs AFTER the local turn settled. The SW's `session-get` may still answer
-// from its pre-settle snapshot (a lagging SW); re-adopting its `turnRunning` would resurrect Stop
-// and orphan the reply we just folded. Pin the re-fired rebuild to the settled state instead.
-let rehydrateAfterSettle = false;
-
-function flushPendingRehydrate(): void {
-  if (!pendingRehydrate) {
-    sameTabActivationThisTurn = false;
-    return;
-  }
+function flushPendingRehydrate(settledTurnId: string | null): void {
+  if (!pendingRehydrate) return;
   pendingRehydrate = false;
   // The caller is settling the turn in the same batch (setStreaming(false),
   // setActiveTurnId(null)). Solid 2 defers those writes to the microtask queue; commit them
   // before the re-fired hydrate reads `streaming()`/`activeTurnId()` to decide whether the
   // transcript can be keyed to the followed tab.
   flush();
-  rehydrateAfterSettle = true;
-  void hydrateThread().finally(() => {
-    rehydrateAfterSettle = false;
-  });
+  void hydrateThread(settledTurnId);
 }
 
 /** Rebuild the transcript from the SW's per-tab thread (#168 finding 3): `session-get` for the
@@ -587,7 +572,7 @@ function flushPendingRehydrate(): void {
  *  observes another window's stream stays unkeyed and drops those events, while a panel that just
  *  rebuilt shows a coherent transcript for the turn it adopts. Failures leave the current view
  *  untouched (hydration is advisory; the next trigger retries). */
-export async function hydrateThread(): Promise<void> {
+export async function hydrateThread(settledTurnId: string | null = null): Promise<void> {
   const seq = ++hydrateSeq;
   try {
     const s = await request({ type: 'session-get' }, SessionStateResult);
@@ -621,13 +606,6 @@ export async function hydrateThread(): Promise<void> {
       }
       setMessages((local) => mergeInFlight(threadToMessages(t.thread ?? []), local));
       if (ackPending) mergedDuringAck = true;
-      // A hydrate that merged the SW's mid-turn thread holds only the persisted user message. The
-      // assistant's reply is streamed locally and never reaches the SW thread until the turn ends,
-      // so the merged view is necessarily partial. Re-fetch once the local turn settles. Skip when
-      // the user has just reactivated this same tab: the live stream holds the reply that the
-      // persisted thread cannot have yet, and rebuilding would wipe it. A real tab switch still
-      // re-keys through the `onActivated` listener above.
-      if (s.turnRunning && !sameTabActivationThisTurn) pendingRehydrate = true;
       if (!s.turnRunning) scheduleTurnLivenessCheck(); // verify, don't act on the first answer
       return;
     }
@@ -644,9 +622,8 @@ export async function hydrateThread(): Promise<void> {
     if (viewTabId() !== t.tabId) setUsage(ZERO_USAGE); // per-tab spend; next turn-done re-syncs
     setViewTabId(t.tabId);
     setMessages(threadToMessages(t.thread ?? []));
-    // A post-settle rebuild is a transcript refresh, never a turn adoption: the turn this panel
-    // just finished is over even if the SW's snapshot still calls it running.
-    const turnRunning = rehydrateAfterSettle ? false : s.turnRunning;
+    // Do not resurrect a lagging snapshot of the settled turn, but adopt a newer live turn.
+    const turnRunning = s.turnRunning && !(settledTurnId && s.currentTurnId === settledTurnId);
     setActiveTurnId(turnRunning ? (s.currentTurnId ?? null) : null);
     setStreaming(turnRunning);
   } catch {
@@ -686,7 +663,6 @@ export async function send(
   flush();
   ackPending = true;
   mergedDuringAck = false;
-  sameTabActivationThisTurn = false;
   const gen = conversationGen;
   const multi = multiSelectors();
   try {

@@ -640,9 +640,8 @@ describe('chat store actions: ack-gated send (#168 D)', () => {
     const store = await import('@/entrypoints/sidepanel/stores/chat');
 
     const first = store.send('copy the hero'); // streaming flips true synchronously…
-    await Promise.resolve();
-    flush();
-    await store.send('copy the hero'); // …so the double-fired chip send is dropped outright
+    const second = store.send('copy the hero'); // …so the double-fired chip send is dropped outright
+    await second;
     await settle();
     await first;
     flush();
@@ -1224,7 +1223,7 @@ describe('chat store: a rebuild never clobbers the live local turn (P0 hydrate g
         'session-get': () => midTurnSession,
         'thread-get': () => {
           threadGets++;
-          return { ok: true, tabId: 1, thread: midTurnThread };
+          return { ok: true, tabId: 2, thread: [{ role: 'user', text: 'other tab' }] };
         },
       });
       await store.hydrateThread(); // skipped: nothing to merge for a foreign tab
@@ -1238,9 +1237,52 @@ describe('chat store: a rebuild never clobbers the live local turn (P0 hydrate g
       await vi.advanceTimersByTimeAsync(0); // let the re-fired hydrate run
 
       expect(threadGets).toBe(2); // the panel still ends up on the tab the user is looking at
+      expect(store.viewTabId()).toBe(2);
+      expect(store.messages().map((m) => [m.role, m.text])).toEqual([['user', 'other tab']]);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('does not rebuild the same tab after a mid-turn reconnect', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    const fake = installSwappableFake();
+    const { store, port } = await bootStreamingOnTab1();
+    fake.swap({
+      'session-get': () => midTurnSession,
+      'thread-get': () => ({ ok: true, tabId: 1, thread: midTurnThread }),
+    });
+    await store.hydrateThread();
+    port.emit(turnDone(1, 100, 't1'));
+    await settle();
+    expect(store.messages().map((m) => [m.role, m.text])).toEqual([
+      ['user', 'go'],
+      ['assistant', 'streamed reply'],
+    ]);
+  });
+
+  it('adopts a different live turn during the deferred retarget', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    const fake = installSwappableFake();
+    const { store, port } = await bootStreamingOnTab1();
+    let afterSettle = false;
+    fake.swap({
+      'session-get': () =>
+        afterSettle ? { ...midTurnSession, tabId: 2, currentTurnId: 't2' } : midTurnSession,
+      'thread-get': () => ({ ok: true, tabId: 2, thread: [{ role: 'user', text: 'other tab' }] }),
+    });
+    await store.hydrateThread();
+    afterSettle = true;
+    port.emit(turnDone(1, 100, 't1'));
+    await settle();
+    expect(store.viewTabId()).toBe(2);
+    expect(store.streaming()).toBe(true);
+    expect(store.activeTurnId()).toBe('t2');
+    port.emit({ type: 'token', text: 'new reply', turnId: 't2' });
+    await settle();
+    expect(store.messages().at(-1)).toMatchObject({ text: 'new reply', streaming: true });
   });
 
   it('pins the thread-get query to the turn tab mid-turn, and unpins it once idle', async () => {

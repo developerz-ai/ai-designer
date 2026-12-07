@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createStore, flush, merge, onSettled } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { Composer } from '@/entrypoints/sidepanel/components/chat/Composer';
@@ -86,26 +86,26 @@ describe('MentionMenu exit', () => {
   // Presence starts the leave phase in an effect APPLY, which `flush()` queues but does not run.
   const settle = (): Promise<void> => new Promise<void>((resolve) => onSettled(() => resolve()));
 
-  it('closes the composer listbox immediately on Escape (no leave animation for mention menu)', async () => {
-    vi.useFakeTimers();
-    try {
-      render(() => Composer());
-      const input = screen.getByRole('textbox');
-      fireEvent.input(input, { target: { value: '@', selectionStart: 1, selectionEnd: 1 } });
-      flush(); // Solid 2 applies event-handler writes on the next flush
-      const list = screen.getByRole('listbox');
-      expect(list).toBeInTheDocument();
-      fireEvent.keyDown(input, { key: 'Escape' });
-      flush();
-      await settle();
-      // The mention menu closes immediately on Escape — the outer Show unmounts it before
-      // createPresence's leaving phase can run. This differs from ModelPicker which keeps its
-      // popover mounted through the leave animation.
-      expect(list).not.toBeInTheDocument();
-      expect(input).not.toHaveAttribute('role', 'combobox');
-    } finally {
-      vi.useRealTimers();
-    }
+  it('keeps the same listbox inert until the Escape exit animation ends', async () => {
+    render(() => Composer());
+    const input = screen.getByRole('textbox');
+    fireEvent.input(input, { target: { value: '@', selectionStart: 1, selectionEnd: 1 } });
+    flush(); // Solid 2 applies event-handler writes on the next flush
+    const list = screen.getByRole('listbox');
+    expect(list).toBeInTheDocument();
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.keyDown(input, { key: 'Escape' });
+    flush();
+    await settle();
+    expect(document.querySelector('[role="listbox"]')).toBe(list);
+    expect(list).toHaveAttribute('inert');
+    expect(list).toHaveClass('is-leaving');
+    expect(input).not.toHaveAttribute('role', 'combobox');
+    fireEvent.select(input);
+    flush();
+    expect(list).toHaveAttribute('inert');
+    await waitFor(() => expect(document.querySelector('[role="listbox"]')).toBeNull());
   });
   // Composer closes the menu the moment the query stops matching. If the rows followed the live
   // filter, the listbox would unmount on zero rows before `.is-leaving` could animate it out.

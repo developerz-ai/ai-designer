@@ -31,14 +31,11 @@ export interface Presence {
  * @param exitMs how long to stay mounted after `open` goes false
  */
 export function createPresence(open: () => boolean, exitMs: number = EXIT_MS): Presence {
-  const [leaving, setLeaving] = createSignal(false);
-  // `mounted` is derived, not a second source signal: the `<Show>` and any focus effects read the
-  // same reactive value at the same time. A signal written from the effect's deferred apply phase
-  // could leave those two out of step (focus running before the node is in the DOM). During the
-  // exit window `leaving` keeps the node mounted until the timer clears it.
   const isOpen = createMemo(() => open());
-  const [expired, setExpired] = createSignal(false);
-  const mounted = createMemo(() => (isOpen() || leaving()) && !expired());
+  // Derive leaving synchronously so closing cannot unmount before the effect's apply phase.
+  const [expired, setExpired] = createSignal(true);
+  const [mounted, setMounted] = createSignal(false);
+  const leaving = createMemo(() => !isOpen() && !expired());
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Seed outside a tracking scope: `open` is the caller's signal, and a bare read here would
   // trigger Solid 2's strict-read-untracked diagnostic at the component boundary.
@@ -52,14 +49,13 @@ export function createPresence(open: () => boolean, exitMs: number = EXIT_MS): P
     if (isOpen) {
       // Re-opening during the exit window cancels it, or the node unmounts out from under a menu
       // the user has just re-triggered.
-      setLeaving(false);
       setExpired(false);
+      setMounted(true);
       return;
     }
-    setLeaving(true);
     timer = setTimeout(() => {
       setExpired(true);
-      setLeaving(false);
+      setMounted(false);
     }, exitMs);
   });
 
@@ -70,5 +66,5 @@ export function createPresence(open: () => boolean, exitMs: number = EXIT_MS): P
   // `isOpen` is a memo, not a component-owned accessor: hand callers a plain function so Solid's
   // strict-read-untracked diagnostic does not flag a reactive value read at a component boundary.
   // Only `mounted` and `leaving` are meant to be read in JSX.
-  return { mounted, leaving: () => leaving() };
+  return { mounted: () => isOpen() || mounted(), leaving: () => leaving() };
 }

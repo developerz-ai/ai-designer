@@ -115,6 +115,7 @@ export function Composer() {
   // An in-progress `@mention`: where it starts in the draft and what has been typed after it.
   // Null whenever the caret is not in one — see `mentionQuery` for why that rule is narrow.
   const [mention, setMention] = createSignal<{ start: number; query: string } | null>(null);
+  let dismissedMention: { value: string; caret: number } | null = null;
   const [activeMention, setActiveMention] = createSignal(0);
   // A file is being dragged over the composer. Local view state — nothing outside this shell has
   // any use for it.
@@ -129,6 +130,9 @@ export function Composer() {
   /** Re-derive the mention state from the field's live value + caret. Called on every input and
    *  on selection moves, because the caret can leave a mention without the text changing. */
   function syncMention(el: HTMLTextAreaElement): void {
+    if (dismissedMention?.value === el.value && dismissedMention.caret === el.selectionStart)
+      return;
+    dismissedMention = null;
     const next = mentionQuery(el.value, el.selectionStart);
     setMention(next);
     setActiveMention(0);
@@ -241,6 +245,7 @@ export function Composer() {
       if (e.key === 'Escape') {
         e.preventDefault();
         // Closes the menu and LEAVES the literal `@` — the user may have meant the character.
+        if (input) dismissedMention = { value: input.value, caret: input.selectionStart };
         setMention(null);
         return;
       }
