@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import backgroundMain from '@/entrypoints/background';
 
 // The REAL background.ts (booted with a stubbed `chrome`, as background.test.ts does): closing a
 // tab must drop its turn thread and changeset from chrome.storage.session. Both carry screenshots,
@@ -88,8 +89,7 @@ it('closing a tab removes its session and changeset records', async () => {
     },
     action: { onClicked: event },
   });
-  const { default: start } = await import('@/entrypoints/background');
-  (start as unknown as () => void)();
+  (backgroundMain as unknown as () => void)();
   const threadGet = (tabId: number) =>
     new Promise<Record<string, unknown>>((resolve) => {
       for (const listener of listeners)

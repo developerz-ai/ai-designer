@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ReportInput } from '@/agent/report';
+import backgroundMain from '@/entrypoints/background';
 
 // The REAL background.ts (stubbed `chrome`, booted the way background.test.ts boots it). A tab whose
 // SPA moved off its committed document URL (pushState / replaceState) before the first turn:
@@ -95,8 +96,7 @@ it('keys the session to the committed URL and ships the live URL', async () => {
     },
     action: { onClicked: event },
   });
-  const { default: start } = await import('@/entrypoints/background');
-  (start as unknown as () => void)();
+  (backgroundMain as unknown as () => void)();
 
   const reply = await new Promise<Record<string, unknown>>((resolve) => {
     for (const listener of listeners)
