@@ -130,7 +130,7 @@ export function ModelPicker() {
 
   function currentIndex(): number {
     const i = models().findIndex((m) => m.id === settings.model);
-    return i >= 0 ? i : 0;
+    return Math.max(i, 0);
   }
 
   function onTriggerKeyDown(e: KeyboardEvent): void {
