@@ -55,7 +55,7 @@
     "@sentry/browser": "^11.16.0",
     "@wxt-dev/i18n": "^0.2.9",
     "ai": "^7.0.179",
-    "solid-js": "^1.9.19",
+    "solid-js": "^2.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
