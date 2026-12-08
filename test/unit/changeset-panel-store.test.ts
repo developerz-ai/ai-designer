@@ -11,6 +11,10 @@ import type { PanelToSw, SwToPanel } from '@/shared/messages';
 // Pure folds: mirrors test/unit/mcp-panel-store.test.ts's reduceServers coverage — no chrome, no
 // Solid mount required.
 
+// Solid 2 commits signal/store writes on a microtask. Push handlers and setters in the store under
+// test are synchronous, so yield one turn before asserting the resulting reactive read.
+const settleReactive = (): Promise<void> => Promise.resolve();
+
 const changesetA: Changeset = {
   url: 'https://example.com/',
   createdAt: '2026-07-14T00:00:00.000Z',
@@ -166,11 +170,14 @@ describe('changeset store actions', () => {
     store.initChangesetStore();
     await store.ship();
     port.emit({ ...taskQueued, taskId: 'first-ship' });
+    await settleReactive();
     expect(store.tasks).toHaveLength(1);
 
     await store.ship();
+    await settleReactive();
     expect(store.tasks).toHaveLength(0);
     port.emit({ ...taskQueued, taskId: 'second-ship' });
+    await settleReactive();
     expect(store.tasks.map((t) => t.taskId)).toEqual(['second-ship']);
   });
 
@@ -436,10 +443,12 @@ describe('changeset curation RPCs', () => {
 
     await store.refreshChangeset();
     const pending = store.undoEdit();
+    await settleReactive();
     expect(store.curating()).toBe(true);
 
     settle(resultFixture());
     await pending;
+    await settleReactive();
     expect(store.curating()).toBe(false);
     expect(store.diffError()).toBeNull();
     expect(store.error()).toBeNull();
@@ -622,6 +631,7 @@ describe('changeset store — tab keying + settle signals (push side)', () => {
     expect(store.canRedo()).toBe(true);
 
     push({ type: 'edit-recorded', edit: editFixture('b') });
+    await settleReactive();
 
     expect(store.canRedo()).toBe(false);
     expect(store.changeset()?.edits.map((e) => e.intent)).toEqual(['a', 'b']);
@@ -637,9 +647,11 @@ describe('changeset store — tab keying + settle signals (push side)', () => {
     await store.refreshChangeset(); // keys the view to tab 1
 
     push({ type: 'changeset', changeset: changesetWith('x', 'y'), tabId: 5 });
+    await settleReactive();
     expect(store.changeset()?.edits.map((e) => e.intent)).toEqual(['a']);
 
     push({ type: 'changeset', changeset: changesetWith('x', 'y'), tabId: 1 });
+    await settleReactive();
     expect(store.changeset()?.edits.map((e) => e.intent)).toEqual(['x', 'y']);
   });
 
@@ -674,11 +686,11 @@ describe('changeset store — tab keying + settle signals (push side)', () => {
     await store.refreshChangeset(); // keys the view (mutators refuse an unkeyed view)
     sendMessage.mockClear();
     const pending = store.undoEdit();
+    await settleReactive();
     expect(store.curating()).toBe(true);
 
     push({ type: 'turn-done', usage: { steps: 1, tokens: 1 } });
-    await Promise.resolve();
-    await Promise.resolve();
+    await settleReactive();
     expect(sentTypes(sendMessage)).not.toContain('changeset-get');
 
     settle(resultFixture());
@@ -696,9 +708,11 @@ describe('changeset store — tab keying + settle signals (push side)', () => {
 
     // A turn running on tab 5 keeps emitting while the user looks at tab 1: no phantom rows.
     push({ type: 'edit-recorded', edit: editFixture('phantom'), tabId: 5 });
+    await settleReactive();
     expect(store.changeset()?.edits.map((e) => e.intent)).toEqual(['a']);
 
     push({ type: 'edit-recorded', edit: editFixture('b'), tabId: 1 });
+    await settleReactive();
     expect(store.changeset()?.edits.map((e) => e.intent)).toEqual(['a', 'b']);
   });
 });
@@ -891,6 +905,7 @@ describe('changeset store — undo-shape canRedo rule (#142 item 15)', () => {
 
     // The agent's session-undo push mid-turn: same session, one edit shorter, strict prefix.
     push({ type: 'changeset', changeset: changesetWith('a'), tabId: 1 });
+    await settleReactive();
 
     expect(store.canRedo()).toBe(true); // the undone 'b' is redoable — no more stale-false
     expect(store.changeset()?.edits.map((e) => e.intent)).toEqual(['a']);
@@ -909,16 +924,19 @@ describe('changeset store — undo-shape canRedo rule (#142 item 15)', () => {
     // Append shape (a redo-origin push — the tail may stay >0, but the panel can't tell: the
     // conservative force-false stays; the settle refresh heals it).
     push({ type: 'changeset', changeset: changesetWith('a', 'b', 'c'), tabId: 1 });
+    await settleReactive();
     expect(store.canRedo()).toBe(false);
 
     // Re-arm via an undo-shaped push, then a nav-clear wipe (fresh sessionId) must force false.
     push({ type: 'changeset', changeset: changesetWith('a', 'b'), tabId: 1 });
+    await settleReactive();
     expect(store.canRedo()).toBe(true);
     push({
       type: 'changeset',
       changeset: { ...changesetWith(), sessionId: '22222222-2222-4222-8222-222222222222' },
       tabId: 1,
     });
+    await settleReactive();
     expect(store.canRedo()).toBe(false);
   });
 
@@ -938,14 +956,17 @@ describe('changeset store — undo-shape canRedo rule (#142 item 15)', () => {
     await store.refreshChangeset(); // keyed to 1, canRedo true
 
     const pending = store.undoEdit();
+    await settleReactive();
     expect(store.curating()).toBe(true);
 
     // A non-undo-shaped push (a clear) landing mid-curate must NOT touch canRedo.
     push({ type: 'changeset', changeset: changesetWith(), tabId: 1 });
+    await settleReactive();
     expect(store.canRedo()).toBe(true);
 
     settle(resultFixture({ tabId: 1, changeset: changesetWith(), canRedo: false }));
     await pending;
+    await settleReactive();
     expect(store.canRedo()).toBe(false); // the authoritative reply re-asserted
   });
 });
@@ -1030,11 +1051,11 @@ describe('changeset store — pending retarget + skipped settle refresh (#142 it
     sendMessage.mockClear();
 
     const pending = store.undoEdit();
+    await settleReactive();
     expect(store.curating()).toBe(true);
 
     fireRetarget(); // a tab switch landing between SW tab-resolution and the reply
-    await Promise.resolve();
-    await Promise.resolve();
+    await settleReactive();
     expect(sentTypes(sendMessage)).not.toContain('changeset-get'); // swallowed while curating
 
     settle(resultFixture({ tabId: 1 }));
@@ -1070,9 +1091,9 @@ describe('changeset store — pending retarget + skipped settle refresh (#142 it
     sendMessage.mockClear();
 
     const pending = store.undoEdit();
+    await settleReactive();
     push({ type: 'turn-done', usage: { steps: 1, tokens: 1 } }); // skipped: the curate is newer
-    await Promise.resolve();
-    await Promise.resolve();
+    await settleReactive();
     expect(sentTypes(sendMessage)).not.toContain('changeset-get');
 
     fail(new Error('port closed')); // the curate dies without refreshing — the skip must retry
@@ -1096,12 +1117,12 @@ describe('changeset store — pending retarget + skipped settle refresh (#142 it
     sendMessage.mockClear();
 
     const pending = store.undoEdit();
+    await settleReactive();
     push({ type: 'turn-done', usage: { steps: 1, tokens: 1 } }); // skipped: the curate is newer
 
     settle(resultFixture({ tabId: 1, changeset: changesetWith('b') }));
     await pending; // the applied reply IS the authoritative post-turn view — no re-fire
-    await Promise.resolve();
-    await Promise.resolve();
+    await settleReactive();
     expect(sentTypes(sendMessage)).not.toContain('changeset-get');
     expect(store.changeset()?.edits.map((e) => e.intent)).toEqual(['b']);
   });

@@ -1,4 +1,4 @@
-import { createMemo, For, Index, Match, Show, Switch } from 'solid-js';
+import { type Accessor, createMemo, For, Match, Show, Switch } from 'solid-js';
 import type { MdBlock, MdInline } from './markdown';
 import { parseMarkdown } from './markdown';
 import './MarkdownView.scss';
@@ -6,34 +6,37 @@ import './MarkdownView.scss';
 // Walks the pure `markdown.ts` AST into real Solid elements — every string ends up in a JSX text
 // node, never `innerHTML`, so this stays XSS-safe by construction (CLAUDE.md "No remote code, no
 // `eval`"). Presentational only: no parsing logic lives here (SRP — that's `markdown.ts`).
-export interface MarkdownViewProps {
+interface MarkdownViewProps {
   text: string;
 }
 
-export function MarkdownView(props: MarkdownViewProps) {
-  // Parsed ONCE per text change and rendered position-keyed. `<For each={parseMarkdown(...)}>`
-  // re-parsed on every access and handed <For> a fresh object per block, so a streaming reply
-  // disposed and rebuilt its ENTIRE rendered DOM on every token. Streaming only grows the last
-  // block and appends new ones, so position keying is exact (same reason Thread.tsx uses Index).
+function MarkdownView(props: MarkdownViewProps) {
+  // Parsed once per text change and rendered position-keyed. Streaming only grows the last block
+  // and appends new ones, so the row at index i keeps representing the same part of the reply.
+  // Solid 2's `<For keyed={false}>` pins a row's item ACCESSOR to the value it was created with:
+  // passing `block()` would freeze a growing paragraph at its first token. Pass the accessor
+  // itself down, so every row reads the latest block at that position.
   const blocks = createMemo(() => parseMarkdown(props.text));
   return (
     <div class="dz-markdown">
-      <Index each={blocks()}>{(block) => <Block block={block()} />}</Index>
+      <For each={blocks()} keyed={false}>
+        {(block) => <Block block={block} />}
+      </For>
     </div>
   );
 }
 
-function Block(props: { block: MdBlock }) {
+function Block(props: { block: Accessor<MdBlock> }) {
   return (
-    <Switch fallback={<Paragraph block={props.block as ParagraphT} />}>
-      <Match when={props.block.type === 'code-block'}>
-        <CodeBlock block={props.block as CodeBlockT} />
+    <Switch fallback={<Paragraph block={props.block() as ParagraphT} />}>
+      <Match when={props.block().type === 'code-block'}>
+        <CodeBlock block={props.block() as CodeBlockT} />
       </Match>
-      <Match when={props.block.type === 'heading'}>
-        <Heading block={props.block as HeadingT} />
+      <Match when={props.block().type === 'heading'}>
+        <Heading block={props.block() as HeadingT} />
       </Match>
-      <Match when={props.block.type === 'list'}>
-        <ListBlock block={props.block as ListT} />
+      <Match when={props.block().type === 'list'}>
+        <ListBlock block={props.block() as ListT} />
       </Match>
     </Switch>
   );
@@ -116,8 +119,7 @@ function Inline(props: { nodes: MdInline[] }) {
   return <For each={props.nodes}>{(node) => <InlineNode node={node} />}</For>;
 }
 
-function InlineNode(props: { node: MdInline }) {
-  const node = props.node;
+function InlineNode({ node }: { node: MdInline }) {
   switch (node.type) {
     case 'text':
       return <>{node.value}</>;
@@ -145,3 +147,5 @@ function InlineNode(props: { node: MdInline }) {
       return null;
   }
 }
+
+export { MarkdownView };

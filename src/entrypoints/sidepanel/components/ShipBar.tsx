@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { i18n } from '#i18n';
 import {
   changeset,
@@ -28,7 +28,7 @@ export function ShipBar() {
   let sendEl: HTMLDivElement | undefined;
   const sendPresence = createPresence(sendOpen);
 
-  onMount(() => {
+  onSettled(() => {
     initChangesetStore();
     initMcpStore();
     void hydrateMcp();
@@ -86,11 +86,13 @@ export function ShipBar() {
             type="button"
             class="dz-shipbar__ghost"
             disabled={shipping() || connected().length === 0}
-            aria-expanded={sendOpen()}
+            aria-expanded={sendOpen() ? 'true' : 'false'}
             aria-haspopup="menu"
             aria-label={i18n.t('ship.sendTo')}
             title={i18n.t('ship.sendTo')}
-            onClick={() => setSendOpen((v) => !v)}
+            onClick={() => {
+              setSendOpen((v) => !v);
+            }}
           >
             <Icon name="mcp" size="sm" class="dz-icon--fixed" />
             <Icon name="chevronDown" size="sm" class="dz-shipbar__caret" />
@@ -100,8 +102,7 @@ export function ShipBar() {
               menu covers the input the user is about to type into. */}
           <Show when={sendPresence.mounted()}>
             <ul
-              class="dz-shipbar__menu"
-              classList={{ 'is-leaving': sendPresence.leaving() }}
+              class={{ 'dz-shipbar__menu': true, 'is-leaving': sendPresence.leaving() }}
               inert={sendPresence.leaving()}
             >
               <li class="dz-shipbar__menuTitle">{i18n.t('ship.sendTo')}</li>
@@ -125,7 +126,13 @@ export function ShipBar() {
             whereas an in-thread link is gone the moment the thread scrolls — and it answers
             "what would Ship ship?" adjacent to the button that ships it. */}
         <Show when={editCount() > 0}>
-          <button type="button" class="dz-shipbar__edits" onClick={() => setTab('diff')}>
+          <button
+            type="button"
+            class="dz-shipbar__edits"
+            onClick={() => {
+              setTab('diff');
+            }}
+          >
             <Icon name="check" size="sm" class="dz-icon--fixed" />
             <span>{i18n.t('diff.count', editCount())}</span>
             <Icon name="chevronRight" size="sm" class="dz-icon--fixed" />

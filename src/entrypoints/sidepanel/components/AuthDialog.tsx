@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, onCleanup, onSettled, Show } from 'solid-js';
 import { i18n } from '#i18n';
 import type { McpServer } from '@/shared/messages';
 import { Icon } from './Icon';
@@ -33,7 +33,7 @@ export function AuthDialog(props: AuthDialogProps) {
   // button behind it, Tab walked out into content ARIA has declared inert, where a screen reader
   // announces nothing (#165 S7).
   let invoker: HTMLElement | null = null;
-  onMount(() => {
+  onSettled(() => {
     invoker = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     focusable()[0]?.focus();
   });
@@ -123,15 +123,19 @@ export function AuthDialog(props: AuthDialogProps) {
         <div class="dz-authdialog__tabs">
           <button
             type="button"
-            classList={{ 'is-active': mode() === 'apikey' }}
-            onClick={() => setMode('apikey')}
+            class={{ 'is-active': mode() === 'apikey' }}
+            onClick={() => {
+              setMode('apikey');
+            }}
           >
             {i18n.t('auth.tab.apikey')}
           </button>
           <button
             type="button"
-            classList={{ 'is-active': mode() === 'oauth' }}
-            onClick={() => setMode('oauth')}
+            class={{ 'is-active': mode() === 'oauth' }}
+            onClick={() => {
+              setMode('oauth');
+            }}
           >
             {i18n.t('auth.tab.oauth')}
           </button>

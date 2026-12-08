@@ -115,6 +115,7 @@ export function Composer() {
   // An in-progress `@mention`: where it starts in the draft and what has been typed after it.
   // Null whenever the caret is not in one — see `mentionQuery` for why that rule is narrow.
   const [mention, setMention] = createSignal<{ start: number; query: string } | null>(null);
+  let dismissedMention: { value: string; caret: number } | null = null;
   const [activeMention, setActiveMention] = createSignal(0);
   // A file is being dragged over the composer. Local view state — nothing outside this shell has
   // any use for it.
@@ -129,6 +130,9 @@ export function Composer() {
   /** Re-derive the mention state from the field's live value + caret. Called on every input and
    *  on selection moves, because the caret can leave a mention without the text changing. */
   function syncMention(el: HTMLTextAreaElement): void {
+    if (dismissedMention?.value === el.value && dismissedMention.caret === el.selectionStart)
+      return;
+    dismissedMention = null;
     const next = mentionQuery(el.value, el.selectionStart);
     setMention(next);
     setActiveMention(0);
@@ -241,6 +245,7 @@ export function Composer() {
       if (e.key === 'Escape') {
         e.preventDefault();
         // Closes the menu and LEAVES the literal `@` — the user may have meant the character.
+        if (input) dismissedMention = { value: input.value, caret: input.selectionStart };
         setMention(null);
         return;
       }
@@ -279,8 +284,8 @@ export function Composer() {
       <AttachmentTray />
 
       <div
-        class="dz-composer__shell"
-        classList={{
+        class={{
+          'dz-composer__shell': true,
           'dz-composer__shell--picking': attachActive(),
           'dz-composer__shell--dropping': dropping(),
         }}
@@ -320,7 +325,7 @@ export function Composer() {
           // claiming `aria-expanded="false"` would tell every screen-reader user there is a
           // widget here even when there are no recents to offer.
           role={mentionOpen() ? 'combobox' : undefined}
-          aria-expanded={mentionOpen() ? true : undefined}
+          aria-expanded={mentionOpen() ? 'true' : undefined}
           aria-controls={mentionOpen() ? 'dz-mention-list' : undefined}
           aria-activedescendant={mentionOpen() ? `dz-mention-${activeMention()}` : undefined}
           onInput={(e) => {
@@ -329,8 +334,12 @@ export function Composer() {
           }}
           // The caret can leave a mention without the text changing (click, arrow keys), and a
           // menu that survives that is a menu that fires on the wrong run of text.
-          onSelect={(e) => syncMention(e.currentTarget)}
-          onBlur={() => setMention(null)}
+          onSelect={(e) => {
+            syncMention(e.currentTarget);
+          }}
+          onBlur={() => {
+            setMention(null);
+          }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
@@ -342,9 +351,11 @@ export function Composer() {
         <div class="dz-composer__toolbar">
           <button
             type="button"
-            class="dz-composer__attach dz-composer__attach--element"
-            classList={{ 'is-active': attachActive() }}
-            aria-pressed={attachActive()}
+            class={{
+              'dz-composer__attach dz-composer__attach--element': true,
+              'is-active': attachActive(),
+            }}
+            aria-pressed={attachActive() ? 'true' : 'false'}
             // `title` alone yields a low-quality accessible name (WAI-ARIA APG) and is
             // unreachable without a pointing device. Kept for the tooltip; `aria-label` is the
             // actual name.
@@ -355,7 +366,10 @@ export function Composer() {
             // (and a screen reader) was told "pressed" about a control that could not be
             // un-pressed. Disarm keeps the references: pressing the crosshair off is not "clear
             // what I attached" (that is ElementRefs' Clear, which is `stopPicker`).
-            onClick={() => void (attachActive() ? disarmPicker() : startPicker())}
+            onClick={() => {
+              if (attachActive()) void disarmPicker();
+              else void startPicker();
+            }}
           >
             {/* `dz-icon--fixed`: absolute 16px, so a toolbar glyph doesn't scale with whatever
                 font-size its container carries. Icon.tsx does not forward the `fixed` prop yet —
@@ -379,7 +393,9 @@ export function Composer() {
             class="dz-composer__attach dz-composer__attach--file"
             aria-label={i18n.t('composer.attachFile.title')}
             title={i18n.t('composer.attachFile.title')}
-            onClick={() => fileInput?.click()}
+            onClick={() => {
+              fileInput?.click();
+            }}
           >
             <Icon name="image" size="sm" class="dz-icon--fixed" />
           </button>
@@ -407,11 +423,16 @@ export function Composer() {
               scope are load-bearing for e2e — the header's session toggle shares the name. */}
           <button
             type="button"
-            class="dz-composer__action"
-            classList={{ 'dz-composer__action--stop': streaming() }}
+            class={{
+              'dz-composer__action': true,
+              'dz-composer__action--stop': streaming(),
+            }}
             aria-label={streaming() ? i18n.t('composer.stop') : i18n.t('composer.send.ariaLabel')}
             disabled={!streaming() && !canSend()}
-            onClick={() => (streaming() ? void stopTurn() : submit())}
+            onClick={() => {
+              if (streaming()) void stopTurn();
+              else void submit();
+            }}
           >
             <Icon name={streaming() ? 'stop' : 'arrowUp'} size="sm" class="dz-icon--fixed" />
           </button>

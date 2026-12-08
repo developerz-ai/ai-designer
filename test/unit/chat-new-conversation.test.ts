@@ -1,5 +1,17 @@
+import { flush as flushSolid } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PanelToSw, SwToPanel } from '@/shared/messages';
+
+/** Synchronous flush for the statically imported store graph. */
+function flush(): void {
+  flushSolid();
+}
+
+/** After vi.resetModules(), a static import's flush belongs to the old Solid graph. */
+async function flushFresh(): Promise<void> {
+  const { flush } = await import('solid-js');
+  flush();
+}
 
 // The chat store's `newConversation()` — the panel half of the `conversation-new` RPC. What has to
 // hold: the LOCAL transcript resets only after the SW acks (the SW is the one archiving the thread
@@ -62,11 +74,14 @@ describe('chat store: newConversation resets the local transcript', () => {
     store.initChatStore();
     await store.send('make it pop');
     port.emit({ type: 'token', text: 'done', turnId: 't1' });
+    await flushFresh();
     port.emit({ type: 'turn-done', usage: { steps: 2, tokens: 900 }, turnId: 't1' });
+    await flushFresh();
     expect(store.messages()).toHaveLength(2);
     expect(store.usage()).toEqual({ steps: 2, tokens: 900 });
 
     await expect(store.newConversation()).resolves.toBe(true);
+    await flushFresh();
 
     expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'conversation-new' }));
     expect(store.messages()).toEqual([]);
@@ -105,6 +120,7 @@ describe('chat store: newConversation resets the local transcript', () => {
     store.initChatStore();
     await store.send('go');
     port.emit({ type: 'token', text: 'streaming…', turnId: 't1' });
+    flush();
     expect(store.streaming()).toBe(true);
 
     await store.newConversation();
@@ -115,6 +131,7 @@ describe('chat store: newConversation resets the local transcript', () => {
     // A straggler from the aborted turn (the SW stamps everything it still emits with t1) must
     // not resurrect a bubble in the fresh conversation.
     port.emit({ type: 'token', text: 'zombie', turnId: 't1' });
+    flush();
     expect(store.messages()).toEqual([]);
   });
 
@@ -135,12 +152,15 @@ describe('chat store: newConversation resets the local transcript', () => {
     store.initChatStore();
     await store.send('first conversation');
     port.emit({ type: 'token', text: 'old reply', turnId: 't1' });
+    await flushFresh();
     port.emit({ type: 'turn-done', usage: { steps: 1, tokens: 100 }, turnId: 't1' });
+    await flushFresh();
 
     await store.newConversation();
 
     await store.send('second conversation');
     port.emit({ type: 'token', text: 'new reply', turnId: 't2' });
+    await flushFresh();
 
     // Nothing of the archived thread remains — the new turn IS the whole transcript.
     expect(store.messages().map((m) => [m.role, m.text])).toEqual([
@@ -169,6 +189,7 @@ describe('chat store: newConversation resets the local transcript', () => {
     store.initChatStore();
     const pendingSend = store.send('beaten by the reset');
     await expect(store.newConversation()).resolves.toBe(true);
+    await flushFresh();
     expect(store.messages()).toEqual([]);
 
     releaseAck({ ok: true, turnId: 't-late' });
@@ -188,9 +209,12 @@ describe('chat store: newConversation resets the local transcript', () => {
     store.initChatStore();
     await store.send('keep me');
     port.emit({ type: 'token', text: 'reply', turnId: 't1' });
+    await flushFresh();
     port.emit({ type: 'turn-done', usage: { steps: 1, tokens: 10 }, turnId: 't1' });
+    await flushFresh();
 
     await expect(store.newConversation()).resolves.toBe(false);
+    await flushFresh();
 
     expect(store.messages().map((m) => m.text)).toEqual(['keep me', 'reply']);
     expect(store.error()).toBe('no tab');
@@ -208,8 +232,10 @@ describe('chat store: newConversation resets the local transcript', () => {
     store.initChatStore();
     await store.send('keep me');
     port.emit({ type: 'turn-done', usage: { steps: 1, tokens: 10 }, turnId: 't1' });
+    await flushFresh();
 
     await expect(store.newConversation()).resolves.toBe(false);
+    await flushFresh();
     expect(store.error()).toBe('port closed');
     expect(store.messages()).toHaveLength(1); // transcript intact
   });

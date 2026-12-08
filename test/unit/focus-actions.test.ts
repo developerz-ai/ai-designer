@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PanelToSw } from '@/shared/messages';
 
+/** vi.resetModules() loads a fresh Solid graph; the dynamic import targets the live one. */
+async function flushFresh(): Promise<void> {
+  const { flush } = await import('solid-js');
+  flush();
+}
+
 // Composer's attach trigger / ContextChip's dismiss dispatch onto the focus store's
 // startPicker/stopPicker — thin RPC wrappers around start-picker/stop-picker (mirrors the
 // chrome-fake pattern in test/unit/settings-store.test.ts).
@@ -43,6 +49,7 @@ describe('focus store: startPicker/stopPicker', () => {
       const store = await import('@/entrypoints/sidepanel/stores/focus');
 
       await expect(store[action]()).resolves.toBeUndefined();
+      await flushFresh();
       expect(store.error()).toMatch(/Receiving end does not exist/);
     },
   );
@@ -112,10 +119,14 @@ describe('focus store: removeReference', () => {
     store.initFocusStore();
 
     push({ type: 'focus-multi', selectors: [SEL('#a'), SEL('#b'), SEL('#c')] });
+    await new Promise((r) => setTimeout(r, 0)); // drain async push parsing
+    await new Promise((r) => setTimeout(r, 0)); // drain async push parsing
+    await flushFresh();
     expect(store.multiSelectors().map((s) => s.value)).toEqual(['#a', '#b', '#c']);
 
     store.removeReference(1); // the middle chip
     await Promise.resolve();
+    await flushFresh();
 
     expect(store.multiSelectors().map((s) => s.value)).toEqual(['#a', '#c']);
     // The round trip is the fix: without it the picker's next echo brings '#b' straight back.
@@ -129,10 +140,14 @@ describe('focus store: removeReference', () => {
     store.initFocusStore();
 
     push({ type: 'focus', selector: SEL('#pin'), xpath: '/html/body/a', rect: RECT });
+    await new Promise((r) => setTimeout(r, 0)); // drain async push parsing
+    await new Promise((r) => setTimeout(r, 0)); // drain async push parsing
     push({ type: 'focus-multi', selectors: [SEL('#a')] });
+    await new Promise((r) => setTimeout(r, 0)); // drain async push parsing
 
     store.removeReference(0);
     await Promise.resolve();
+    await flushFresh();
 
     expect(store.selector()).toBeNull();
     expect(store.multiSelectors().map((s) => s.value)).toEqual(['#a']); // untouched
@@ -146,10 +161,13 @@ describe('focus store: removeReference', () => {
     store.initFocusStore();
 
     push({ type: 'focus', selector: SEL('#pin'), rect: RECT });
+    await new Promise((r) => setTimeout(r, 0)); // drain async push parsing
     push({ type: 'focus-multi', selectors: [SEL('#a'), SEL('#b')] });
+    await new Promise((r) => setTimeout(r, 0)); // drain async push parsing
 
     store.removeReference(1);
     await Promise.resolve();
+    await flushFresh();
 
     expect(store.selector()?.value).toBe('#pin'); // the pin survives
     expect(store.multiSelectors().map((s) => s.value)).toEqual(['#b']);
@@ -163,8 +181,10 @@ describe('focus store: removeReference', () => {
     store.initFocusStore();
 
     push({ type: 'focus-multi', selectors: [SEL('#a')] });
+    await new Promise((r) => setTimeout(r, 0)); // drain async push parsing
     store.removeReference(7);
     await Promise.resolve();
+    await flushFresh();
 
     expect(store.multiSelectors().map((s) => s.value)).toEqual(['#a']);
     expect(sendMessage).not.toHaveBeenCalledWith(
@@ -180,12 +200,14 @@ describe('focus store: removeReference', () => {
     const store = await import('@/entrypoints/sidepanel/stores/focus');
     store.initFocusStore();
     push({ type: 'focus-multi', selectors: [SEL('#a')] });
+    await new Promise((r) => setTimeout(r, 0)); // drain async push parsing
 
     // The chip is already gone locally, so a dead content script degrades to the old
     // panel-local behaviour rather than throwing or blocking the dismiss.
     expect(() => store.removeReference(0)).not.toThrow();
     await Promise.resolve();
     await Promise.resolve();
+    await flushFresh();
     expect(store.multiSelectors()).toEqual([]);
     expect(store.error()).toMatch(/Receiving end/);
   });

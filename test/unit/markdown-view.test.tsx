@@ -1,5 +1,5 @@
 import { render } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import { MarkdownView } from '@/entrypoints/sidepanel/components/chat/MarkdownView';
 
@@ -20,6 +20,7 @@ describe('<MarkdownView> streaming stability', () => {
     expect(paragraph?.textContent).toBe('The hero uses a serif face');
 
     setText('The hero uses a serif face at 48px');
+    flush();
 
     // Same element instance — position-keyed, so the growing last block updates in place.
     expect(container.querySelector('p')).toBe(paragraph);
@@ -36,6 +37,7 @@ describe('<MarkdownView> streaming stability', () => {
     expect(first?.textContent).toBe('First paragraph.');
 
     setText('# Findings\n\nFirst paragraph.\n\nSecond paragraph.');
+    flush();
 
     expect(container.querySelector('h2')).toBe(heading);
     expect(container.querySelector('p')).toBe(first);

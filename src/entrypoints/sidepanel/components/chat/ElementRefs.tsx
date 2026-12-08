@@ -70,8 +70,10 @@ export function ElementRefs() {
           <button
             type="button"
             class="dz-element-refs__stack"
-            aria-expanded={false}
-            onClick={() => setOpen(true)}
+            aria-expanded="false"
+            onClick={() => {
+              setOpen(true);
+            }}
           >
             <span class="dz-element-refs__indices" aria-hidden="true">
               <For each={refs().slice(0, INLINE_LIMIT)}>
@@ -86,7 +88,13 @@ export function ElementRefs() {
               reset left every element still selected on the page and the next shift-click
               echoed all of them back. `stopPicker` clears locally AND sends `stop-picker`,
               whose `picker.stop()` calls `clearSelected()` — authoritative on both sides. */}
-          <button type="button" class="dz-element-refs__clear" onClick={() => void stopPicker()}>
+          <button
+            type="button"
+            class="dz-element-refs__clear"
+            onClick={() => {
+              void stopPicker();
+            }}
+          >
             {i18n.t('contextChip.clear')}
           </button>
         </Show>
@@ -103,8 +111,10 @@ export function ElementRefs() {
             <button
               type="button"
               class="dz-element-refs__collapse"
-              aria-expanded
-              onClick={() => setOpen(false)}
+              aria-expanded="true"
+              onClick={() => {
+                setOpen(false);
+              }}
             >
               {i18n.t('contextChip.collapse')}
               <Icon name="chevronDown" size="sm" class="dz-element-refs__chevron is-open" />

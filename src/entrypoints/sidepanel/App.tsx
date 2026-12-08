@@ -1,4 +1,4 @@
-import { createEffect, createMemo, Match, onMount, Show, Switch } from 'solid-js';
+import { createEffect, createMemo, Match, onSettled, Show, Switch } from 'solid-js';
 import { i18n } from '#i18n';
 import { ChangesetPreview } from './components/ChangesetPreview';
 import { ChatPanel } from './components/ChatPanel';
@@ -34,7 +34,7 @@ export function App() {
   // drop every token/tool-call push of the still-running turn on the floor; the only button on
   // that screen was Start, which the SW treats as a new session and which aborted the live turn
   // (#165 S5).
-  onMount(() => {
+  onSettled(() => {
     initOnboardingStore();
     initSessionStore();
     initChatStore();
@@ -55,9 +55,12 @@ export function App() {
   const onboarding = createPresence(onboardingVisible, 200);
 
   let roomTitle: HTMLHeadingElement | undefined;
-  createEffect(() => {
-    if (tab() !== 'chat') roomTitle?.focus();
-  });
+  createEffect(
+    () => tab(),
+    (currentTab) => {
+      if (currentTab !== 'chat') roomTitle?.focus();
+    },
+  );
 
   return (
     <div class="dz-app">

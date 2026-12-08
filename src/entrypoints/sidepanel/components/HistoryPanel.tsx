@@ -1,4 +1,4 @@
-import { createSignal, For, onMount, Show } from 'solid-js';
+import { createSignal, For, onSettled, Show } from 'solid-js';
 import { i18n } from '#i18n';
 import type { ConversationSummary } from '@/shared/messages';
 import {
@@ -21,7 +21,7 @@ import { Icon } from './Icon';
 // (src/agent/history-store.ts). Selecting a row swaps in ConversationView for a read-only
 // replay — this component owns only which entry is open, never the replay content itself.
 export function HistoryPanel() {
-  onMount(() => {
+  onSettled(() => {
     void hydrateHistory();
   });
 

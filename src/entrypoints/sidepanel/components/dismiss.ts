@@ -1,4 +1,4 @@
-import { createEffect, onCleanup } from 'solid-js';
+import { createEffect } from 'solid-js';
 
 // Light dismiss for the panel's hand-rolled disclosures.
 //
@@ -29,19 +29,22 @@ export function dismissOnOutsidePress(
   isOpen: () => boolean,
   close: () => void,
 ): void {
-  createEffect(() => {
-    if (!isOpen()) return;
+  createEffect(
+    () => isOpen(),
+    (open) => {
+      if (!open) return;
 
-    const onPointerDown = (event: PointerEvent): void => {
-      const el = root();
-      // `composedPath`, not `event.target`: the panel's own controls are plain DOM today, but a
-      // press that originates in a shadow tree retargets to the host and `contains` would say
-      // "outside" for something visually inside the menu.
-      if (el && event.composedPath().includes(el)) return;
-      close();
-    };
+      const onPointerDown = (event: PointerEvent): void => {
+        const el = root();
+        // `composedPath`, not `event.target`: the panel's own controls are plain DOM today, but a
+        // press that originates in a shadow tree retargets to the host and `contains` would say
+        // "outside" for something visually inside the menu.
+        if (el && event.composedPath().includes(el)) return;
+        close();
+      };
 
-    document.addEventListener('pointerdown', onPointerDown, true);
-    onCleanup(() => document.removeEventListener('pointerdown', onPointerDown, true));
-  });
+      document.addEventListener('pointerdown', onPointerDown, true);
+      return () => document.removeEventListener('pointerdown', onPointerDown, true);
+    },
+  );
 }

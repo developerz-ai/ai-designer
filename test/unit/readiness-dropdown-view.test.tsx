@@ -6,6 +6,7 @@
 // and the real ones talk to `chrome.runtime`. Each factory builds the genuine Solid primitive it
 // stands in for, so the component re-renders exactly as it would in the panel.
 import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessDropdown } from '@/entrypoints/sidepanel/components/ReadinessDropdown';
 
@@ -73,9 +74,11 @@ describe('ReadinessDropdown — light dismiss', () => {
   it('closes when a press lands outside it', () => {
     render(() => <ReadinessDropdown onNavigate={vi.fn()} />);
     fireEvent.click(pill());
+    flush();
     expect(panelOpen()).toBe(true);
 
     press(outside);
+    flush();
 
     expect(panelOpen()).toBe(false);
   });
@@ -87,18 +90,22 @@ describe('ReadinessDropdown — light dismiss', () => {
 
     press(pill());
     fireEvent.click(pill());
+    flush();
     expect(panelOpen()).toBe(true);
 
     press(pill());
     fireEvent.click(pill());
+    flush();
     expect(panelOpen()).toBe(false);
   });
 
   it('ignores presses inside the expanded panel', () => {
     render(() => <ReadinessDropdown onNavigate={vi.fn()} />);
     fireEvent.click(pill());
+    flush();
 
     press(screen.getByRole('switch'));
+    flush();
 
     expect(panelOpen()).toBe(true);
   });

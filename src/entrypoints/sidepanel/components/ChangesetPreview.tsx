@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js';
 import { i18n } from '#i18n';
 import type { Edit, StableSelector, StructuralChange } from '@/shared/changeset';
 import {
@@ -63,7 +63,7 @@ export function ChangesetPreview() {
     void clearChangeset();
   }
 
-  onMount(() => {
+  onSettled(() => {
     initChangesetStore();
     void refreshChangeset();
   });

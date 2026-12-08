@@ -4,6 +4,7 @@
 // The encoder is mocked: what is under test here is the list, not the codec (that is
 // `image-encode.test.ts`). Failure cases first — a refused attachment that says nothing is
 // indistinguishable from a broken feature, and that is the defect worth guarding.
+import { flush } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EncodeImageResult } from '@/entrypoints/sidepanel/lib/image-encode';
 import {
@@ -118,6 +119,7 @@ describe('makeTextAttachment', () => {
 describe('addBigPaste', () => {
   it('promotes a paste into a named attachment the bus schema accepts', () => {
     addBigPaste('x'.repeat(BIG_PASTE_THRESHOLD_CHARS + 1));
+    flush();
 
     expect(attachments()).toHaveLength(1);
     expect(attachments()[0]?.name).toBe('Pasted text 1');
@@ -127,14 +129,17 @@ describe('addBigPaste', () => {
   it('numbers pastes so two of them are tellable apart', () => {
     addBigPaste('one');
     addBigPaste('two');
+    flush();
     expect(attachments().map((a) => a.name)).toEqual(['Pasted text 1', 'Pasted text 2']);
   });
 
   it('refuses past the text cap with a visible reason, not silently', () => {
     for (let i = 0; i < MAX_TEXT_ATTACHMENTS; i++) addBigPaste(`paste ${i}`);
+    flush();
     expect(attachmentError()).toBeNull();
 
     expect(addBigPaste('one too many')).toBeNull();
+    flush();
     expect(attachments()).toHaveLength(MAX_TEXT_ATTACHMENTS);
     expect(attachmentError()).toContain(String(MAX_TEXT_ATTACHMENTS));
   });
@@ -143,6 +148,7 @@ describe('addBigPaste', () => {
 describe('addFiles', () => {
   it('encodes and appends an image', async () => {
     await addFiles([png('hero-v3.png')]);
+    flush();
 
     expect(attachments()).toHaveLength(1);
     expect(attachments()[0]?.name).toBe('hero-v3.png');
@@ -151,6 +157,7 @@ describe('addFiles', () => {
 
   it('refuses a non-image by name, and keeps going for the rest', async () => {
     await addFiles([new File(['x'], 'spec.pdf', { type: 'application/pdf' }), png('ok.png')]);
+    flush();
 
     expect(attachments()).toHaveLength(1);
     expect(attachmentError()).toContain('spec.pdf');
@@ -201,6 +208,7 @@ describe('removeAttachment / clearAttachments', () => {
     const target = attachments()[1];
 
     removeAttachment(target?.id ?? '');
+    flush();
 
     expect(attachments().map((a) => a.name)).toEqual(['a.png', 'c.png']);
   });
@@ -208,6 +216,7 @@ describe('removeAttachment / clearAttachments', () => {
   it('is a no-op for an id that is not there', async () => {
     await addFiles([png('a.png')]);
     removeAttachment('nope');
+    flush();
     expect(attachments()).toHaveLength(1);
   });
 
@@ -216,6 +225,7 @@ describe('removeAttachment / clearAttachments', () => {
     addBigPaste('two');
     clearAttachments();
     addBigPaste('three');
+    flush();
 
     expect(attachments().map((a) => a.name)).toEqual(['Pasted text 1']);
     expect(attachmentError()).toBeNull();

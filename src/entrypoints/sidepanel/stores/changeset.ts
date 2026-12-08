@@ -1,5 +1,4 @@
-import { createSignal } from 'solid-js';
-import { createStore, reconcile } from 'solid-js/store';
+import { createSignal, createStore, reconcile } from 'solid-js';
 import { i18n } from '#i18n';
 import { addEdit, type Changeset } from '@/shared/changeset';
 import type { Mode, PanelToSw, SwToPanel } from '@/shared/messages';
@@ -83,6 +82,12 @@ export function reduceTasks(tasks: TaskStatus[], msg: SwToPanel): TaskStatus[] {
   const next = tasks.slice();
   next[idx] = row;
   return next;
+}
+
+/** Keyed update of the timeline array. Solid 2's `reconcile(value, key)` takes the key as a second
+ *  positional argument (v1's `{ key }` options form was removed); keyed diff keeps row identity. */
+function patchTasks(next: TaskStatus[]): void {
+  setTasks(reconcile(next, 'key'));
 }
 
 const [changeset, setChangeset] = createSignal<Changeset | null>(null);
@@ -181,12 +186,12 @@ export function initChangesetStore(): void {
       if (msg.type === 'edit-recorded') setCanRedo(false);
       else if (!curating()) setCanRedo(isUndoShaped(prior, msg.changeset));
     }
-    // reconcile (keyed by `taskId`) so a status push updates only the changed task's fields —
+    // reconcile (keyed by `key`) so a status push updates only the changed task's fields —
     // a plain array replace remounts every keyed `<For>` row in TaskTimeline.
     else if (msg.type === 'task-status')
       // Keyed by the row identity, not `taskId`: a failed fan-out emits several rows with an EMPTY
       // taskId, and duplicate reconcile keys mis-map rows onto each other.
-      setTasks(reconcile(reduceTasks(tasks, msg), { key: 'key' }));
+      patchTasks(reduceTasks(tasks, msg));
     // A turn just finished (or was Stopped — the aborted turn's finally never emits turn-done, so
     // the non-running session-state is the only settle signal on that path) — the agent may have
     // recorded/undone edits, so refresh authoritative undo/redo availability for the now-enabled
@@ -349,7 +354,7 @@ export async function ship(opts: ShipOptions = {}): Promise<void> {
   setFallbackReason(null);
   // A ship's timeline is that ship's tasks. Left uncleared, a second ship appended its rows under
   // the first ship's, and the two fan-outs' "task 1/2" counters read as one six-task dispatch.
-  setTasks(reconcile([], { key: 'key' }));
+  patchTasks([]);
   try {
     const msg: ShipRequest = {
       type: 'ship',
@@ -392,7 +397,7 @@ export async function sendReport(
   setShipping(true);
   setError(null);
   setFallbackReason(null);
-  setTasks(reconcile([], { key: 'key' })); // same fresh-timeline rule as `ship`
+  patchTasks([]); // same fresh-timeline rule as `ship`
   try {
     const r = await request(
       { type: 'send-report', target, mode: opts.mode, problems: opts.problems },

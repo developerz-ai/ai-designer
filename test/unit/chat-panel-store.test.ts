@@ -1,3 +1,4 @@
+import { flush as flushSolid } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type ChatMessage,
@@ -7,11 +8,30 @@ import {
   mergeInFlight,
   nextUsage,
   reduceChat,
+  TURN_LIVENESS_DELAY_MS,
   threadToMessages,
   ZERO_USAGE,
 } from '@/entrypoints/sidepanel/stores/chat';
 import type { Edit } from '@/shared/changeset';
 import type { PanelToSw, StableSelector, SwToPanel } from '@/shared/messages';
+
+/** Synchronous flush for the statically imported store graph. */
+function flush(): void {
+  flushSolid();
+}
+
+/** vi.resetModules() loads a fresh Solid graph; the dynamic import targets the live one. */
+async function flushFresh(): Promise<void> {
+  const { flush } = await import('solid-js');
+  flush();
+}
+
+/** Solid 2 defers reactive writes; fake-timer specs also need an explicit timer tick. */
+async function settle(): Promise<void> {
+  await flushFresh();
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+  else await new Promise((r) => setTimeout(r, 0));
+}
 
 // Pure fold: mirrors test/unit/mcp-panel-store.test.ts's reduceServers coverage — no chrome, no
 // Solid mount required.
@@ -585,6 +605,8 @@ describe('chat store actions: ack-gated send (#168 D)', () => {
     const store = await import('@/entrypoints/sidepanel/stores/chat');
 
     const pending = store.send('make the hero pink');
+    await Promise.resolve(); // let the async send reach the fake before reading the optimistic lock
+    flush();
     // Optimistic composer lock, honest transcript: streaming flips immediately, the bubble waits
     // for the ack.
     expect(store.messages()).toHaveLength(0);
@@ -604,6 +626,8 @@ describe('chat store actions: ack-gated send (#168 D)', () => {
     const store = await import('@/entrypoints/sidepanel/stores/chat');
 
     await store.send('hi');
+    await settle();
+    flush();
 
     expect(store.messages()).toEqual([]);
     expect(store.error()).toBe('busy');
@@ -616,8 +640,11 @@ describe('chat store actions: ack-gated send (#168 D)', () => {
     const store = await import('@/entrypoints/sidepanel/stores/chat');
 
     const first = store.send('copy the hero'); // streaming flips true synchronously…
-    await store.send('copy the hero'); // …so the double-fired chip send is dropped outright
+    const second = store.send('copy the hero'); // …so the double-fired chip send is dropped outright
+    await second;
+    await settle();
     await first;
+    flush();
 
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(store.messages()).toHaveLength(1);
@@ -629,6 +656,7 @@ describe('chat store actions: ack-gated send (#168 D)', () => {
     const store = await import('@/entrypoints/sidepanel/stores/chat');
 
     await store.send('make this 20% bigger', undefined, pickedSelector);
+    await settle();
 
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'user-message', selector: pickedSelector }),
@@ -644,7 +672,11 @@ describe('chat store actions: ack-gated send (#168 D)', () => {
 
     focus.initFocusStore();
     port.emit({ type: 'focus-multi', selectors: [pickedSelector, otherSelector] });
+    await settle();
+    flush();
+    await Promise.resolve();
     await store.send('align these');
+    await settle();
 
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ selectors: [pickedSelector, otherSelector] }),
@@ -657,6 +689,7 @@ describe('chat store actions: ack-gated send (#168 D)', () => {
     const store = await import('@/entrypoints/sidepanel/stores/chat');
 
     await store.send('make the hero pink');
+    await settle();
 
     const sent = sendMessage.mock.calls[0]?.[0] as PanelToSw & { selectors?: unknown };
     expect(sent.selectors).toBeUndefined();
@@ -668,6 +701,8 @@ describe('chat store actions: ack-gated send (#168 D)', () => {
     const store = await import('@/entrypoints/sidepanel/stores/chat');
 
     await store.send('   ');
+    await settle();
+    flush();
 
     expect(sendMessage).not.toHaveBeenCalled();
     expect(store.messages()).toEqual([]);
@@ -681,6 +716,8 @@ describe('chat store actions: ack-gated send (#168 D)', () => {
     const store = await import('@/entrypoints/sidepanel/stores/chat');
 
     await store.send('hi');
+    await settle();
+    flush();
 
     expect(store.error()).toBe('port closed');
     expect(store.streaming()).toBe(false);
@@ -708,9 +745,15 @@ describe('chat store stream: turn attribution (#168 A/E)', () => {
 
     store.initChatStore();
     await store.send('go');
+    await settle();
+    flush();
     port.emit({ type: 'token', text: 'partial', turnId: 't1' });
+    await settle();
+    flush();
 
     port.emit({ type: 'error', message: 'history append failed' });
+    await settle();
+    flush();
 
     expect(store.streaming()).toBe(true);
     expect(store.messages().at(-1)).toMatchObject({ text: 'partial', streaming: true });
@@ -726,13 +769,21 @@ describe('chat store stream: turn attribution (#168 A/E)', () => {
 
     store.initChatStore();
     await store.send('go');
+    await settle();
+    flush();
     port.emit({ type: 'token', text: 'partial', turnId: 't1' });
+    await settle();
+    flush();
     port.emit({ type: 'error', message: 'boom', turnId: 't1' });
+    await settle();
+    flush();
 
     expect(store.streaming()).toBe(false);
     expect(store.messages().at(-1)).toMatchObject({ error: 'boom', streaming: false });
 
     port.emit({ type: 'turn-done', usage: { steps: 2, tokens: 900 }, turnId: 't1' });
+    await settle();
+    flush();
     expect(store.usage()).toEqual({ steps: 2, tokens: 900 });
   });
 
@@ -744,16 +795,26 @@ describe('chat store stream: turn attribution (#168 A/E)', () => {
 
     store.initChatStore();
     await store.send('go');
+    await settle();
+    flush();
     port.emit({ type: 'token', text: 'mine', turnId: 't1' });
+    await settle();
+    flush();
 
     port.emit({ type: 'token', text: ' THEIRS', turnId: 't2' });
+    await settle();
+    flush();
     port.emit({ type: 'turn-done', usage: { steps: 9, tokens: 9999 }, turnId: 't2' });
+    await settle();
+    flush();
 
     expect(store.messages().at(-1)).toMatchObject({ text: 'mine', streaming: true });
     expect(store.streaming()).toBe(true);
     expect(store.usage()).toEqual(store.ZERO_USAGE);
 
     port.emit({ type: 'turn-done', usage: { steps: 2, tokens: 900 }, turnId: 't1' });
+    await settle();
+    flush();
     expect(store.streaming()).toBe(false);
     expect(store.usage()).toEqual({ steps: 2, tokens: 900 });
   });
@@ -766,10 +827,16 @@ describe('chat store stream: turn attribution (#168 A/E)', () => {
 
     store.initChatStore();
     await store.send('hi');
+    await settle();
+    flush();
     port.emit({ type: 'token', text: 'working on it' });
+    await settle();
+    flush();
     expect(store.messages().at(-1)?.text).toBe('working on it');
 
     port.emit(turnDone(2, 900));
+    await settle();
+    flush();
     expect(store.streaming()).toBe(false);
     expect(store.usage()).toEqual({ steps: 2, tokens: 900 });
   });
@@ -795,6 +862,7 @@ describe('chat store stream: turn attribution (#168 A/E)', () => {
 
     resolveAck?.();
     await pending;
+    await settle(); // ack keys the turn, then held events replay
 
     expect(store.messages().map((m) => [m.role, m.text])).toEqual([
       ['user', 'go'],
@@ -821,7 +889,11 @@ describe('chat store: reconnect-race liveness check (#168 B)', () => {
     const store = await import('@/entrypoints/sidepanel/stores/chat');
     store.initChatStore();
     await store.send('go');
+    await settle();
+    flush();
     port.emit({ type: 'token', text: 'working', turnId: 't1' });
+    await settle();
+    flush();
     return { store, port };
   }
 
@@ -829,6 +901,8 @@ describe('chat store: reconnect-race liveness check (#168 B)', () => {
     const { store, port } = await bootMidTurn(() => sessionDead);
 
     port.emit({ type: 'session-state', state: 'running', turnRunning: false });
+    await settle();
+    flush();
 
     expect(store.streaming()).toBe(true); // pre-fix this was already false
     expect(store.messages().at(-1)?.streaming).toBe(true);
@@ -838,6 +912,8 @@ describe('chat store: reconnect-race liveness check (#168 B)', () => {
     const { store, port } = await bootMidTurn(() => sessionDead);
 
     port.emit({ type: 'session-state', state: 'running', turnRunning: false });
+    await settle();
+    flush();
     await vi.advanceTimersByTimeAsync(store.TURN_LIVENESS_DELAY_MS + 1);
 
     expect(store.streaming()).toBe(false);
@@ -848,6 +924,8 @@ describe('chat store: reconnect-race liveness check (#168 B)', () => {
     const { store, port } = await bootMidTurn(() => sessionAlive);
 
     port.emit({ type: 'session-state', state: 'running', turnRunning: false });
+    await settle();
+    flush();
     await vi.advanceTimersByTimeAsync(store.TURN_LIVENESS_DELAY_MS + 1);
 
     expect(store.streaming()).toBe(true);
@@ -858,6 +936,8 @@ describe('chat store: reconnect-race liveness check (#168 B)', () => {
     const { store, port } = await bootMidTurn(() => sessionAlive);
 
     port.emit({ type: 'session-state', state: 'stopped' });
+    await settle();
+    flush();
 
     expect(store.streaming()).toBe(false);
     expect(store.messages().at(-1)?.streaming).toBe(false);
@@ -883,6 +963,7 @@ describe('chat store: thread-get rebuild + adoption (#168 C/E)', () => {
 
     store.initChatStore();
     await store.hydrateThread();
+    flush();
 
     expect(store.messages().map((m) => [m.role, m.text, m.streaming])).toEqual([
       ['user', 'make it pop', false],
@@ -912,14 +993,17 @@ describe('chat store: thread-get rebuild + adoption (#168 C/E)', () => {
 
     store.initChatStore();
     await store.hydrateThread();
+    flush();
 
     expect(store.streaming()).toBe(true);
     expect(store.activeTurnId()).toBe('t9');
 
     port.emit({ type: 'token', text: 'still going', turnId: 't9' }); // re-attached
+    await settle();
     expect(store.messages().at(-1)).toMatchObject({ text: 'still going', streaming: true });
 
     port.emit({ type: 'token', text: 'NOPE', turnId: 'tz' }); // a foreign turn stays foreign
+    await settle();
     expect(store.messages().at(-1)?.text).toBe('still going');
   });
 
@@ -939,11 +1023,15 @@ describe('chat store: thread-get rebuild + adoption (#168 C/E)', () => {
     // SETTLED before the retarget: a still-streaming local turn is a different case, protected by
     // the hydrate guard (see "a rebuild never clobbers the live local turn" below).
     await store.send('old tab message');
+    await settle();
     port.emit({ type: 'turn-done', usage: { steps: 1, tokens: 10 }, turnId: 't1' });
+    await settle();
+    flush();
     expect(store.messages()).toHaveLength(1);
     expect(store.streaming()).toBe(false);
 
     await store.hydrateThread();
+    flush();
 
     expect(store.messages()).toEqual([]);
     expect(store.viewTabId()).toBe(3);
@@ -964,8 +1052,10 @@ describe('chat store: thread-get rebuild + adoption (#168 C/E)', () => {
 
     store.initChatStore();
     await store.send('hi');
+    await settle();
 
     await store.hydrateThread();
+    flush();
 
     expect(store.messages()).toHaveLength(1);
     expect(store.messages()[0]).toMatchObject({ role: 'user', text: 'hi' });
@@ -984,10 +1074,15 @@ describe('chat store: thread-get rebuild + adoption (#168 C/E)', () => {
 
     store.initChatStore();
     await store.send('hi');
+    await settle();
+    flush();
     port.emit({ type: 'turn-done', usage: { steps: 3, tokens: 1200 }, turnId: 't1' });
+    await settle();
+    flush();
     expect(store.usage()).toEqual({ steps: 3, tokens: 1200 });
 
     await store.hydrateThread(); // view was unkeyed (null) -> tab 5 counts as a re-key
+    flush();
 
     expect(store.usage()).toEqual(store.ZERO_USAGE);
   });
@@ -1028,89 +1123,166 @@ describe('chat store: a rebuild never clobbers the live local turn (P0 hydrate g
   }
 
   async function bootStreamingOnTab1() {
+    // vi.useFakeTimers() must be called in the test BEFORE calling this, because
+    // vi.resetModules() (called at test start) clears fake timers.
     const port = installPortFake();
     const store = await import('@/entrypoints/sidepanel/stores/chat');
     store.initChatStore();
     await store.hydrateThread(); // keys the view to tab 1 while idle
+    flush();
     expect(store.viewTabId()).toBe(1);
     await store.send('go');
+    await settle();
+    flush();
     port.emit({ type: 'token', text: 'streamed reply', turnId: 't1' });
+    await settle();
+    flush();
     expect(store.messages().at(-1)).toMatchObject({ text: 'streamed reply', streaming: true });
     return { store, port };
   }
 
   it('keeps the streamed reply when a retarget rebuild lands mid-turn', async () => {
     vi.resetModules();
-    const fake = installSwappableFake();
-    const { store, port } = await bootStreamingOnTab1();
+    vi.useFakeTimers();
+    try {
+      const fake = installSwappableFake();
+      const { store, port } = await bootStreamingOnTab1();
 
-    fake.swap({
-      'session-get': () => midTurnSession,
-      'thread-get': () => ({ ok: true, tabId: 1, thread: midTurnThread }),
-    });
-    await store.hydrateThread(); // tabs.onActivated / reconnect retarget, mid-turn
+      fake.swap({
+        'session-get': () => midTurnSession,
+        'thread-get': () => ({ ok: true, tabId: 1, thread: midTurnThread }),
+      });
+      await store.hydrateThread(); // tabs.onActivated / reconnect retarget, mid-turn
+      flush();
+      await vi.advanceTimersByTimeAsync(TURN_LIVENESS_DELAY_MS + 1);
 
-    // Pre-guard this was `[user 'go']` — the streamed text vanished under the reader.
-    expect(store.messages().map((m) => [m.role, m.text])).toEqual([
-      ['user', 'go'],
-      ['assistant', 'streamed reply'],
-    ]);
-    expect(store.streaming()).toBe(true);
-    expect(store.activeTurnId()).toBe('t1');
+      // Pre-guard this was `[user 'go']` — the streamed text vanished under the reader.
+      expect(store.messages().map((m) => [m.role, m.text])).toEqual([
+        ['user', 'go'],
+        ['assistant', 'streamed reply'],
+      ]);
+      expect(store.streaming()).toBe(true);
+      expect(store.activeTurnId()).toBe('t1');
 
-    // The next token folds onto the SAME bubble — exactly one streaming assistant message.
-    port.emit({ type: 'token', text: ' continues', turnId: 't1' });
-    const streamingAssistants = store
-      .messages()
-      .filter((m) => m.role === 'assistant' && m.streaming);
-    expect(streamingAssistants).toHaveLength(1);
-    expect(streamingAssistants[0]?.text).toBe('streamed reply continues');
+      // The next token folds onto the SAME bubble — exactly one streaming assistant message.
+      port.emit({ type: 'token', text: ' continues', turnId: 't1' });
+      await settle();
+      flush();
+      const streamingAssistants = store
+        .messages()
+        .filter((m) => m.role === 'assistant' && m.streaming);
+      expect(streamingAssistants).toHaveLength(1);
+      expect(streamingAssistants[0]?.text).toBe('streamed reply continues');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('leaves transcript, turn key and Stop state alone on a thread-get ok:false mid-turn', async () => {
     vi.resetModules();
-    const fake = installSwappableFake();
-    const { store, port } = await bootStreamingOnTab1();
+    vi.useFakeTimers();
+    try {
+      const fake = installSwappableFake();
+      const { store, port } = await bootStreamingOnTab1();
 
-    fake.swap({
-      'session-get': () => midTurnSession,
-      'thread-get': () => ({ ok: false, tabId: 4, error: 'no session' }),
-    });
-    await store.hydrateThread();
+      fake.swap({
+        'session-get': () => midTurnSession,
+        'thread-get': () => ({ ok: false, tabId: 4, error: 'no session' }),
+      });
+      await store.hydrateThread();
+      flush();
+      await vi.advanceTimersByTimeAsync(TURN_LIVENESS_DELAY_MS + 1);
 
-    // Pre-guard this branch blanked the panel to EmptyState (`setMessages([])`), dropped the turn
-    // key (orphaning the rest of the turn's stamped events) and turned Stop back into Send.
-    expect(store.messages().map((m) => [m.role, m.text])).toEqual([
-      ['user', 'go'],
-      ['assistant', 'streamed reply'],
-    ]);
-    expect(store.streaming()).toBe(true);
-    expect(store.activeTurnId()).toBe('t1');
+      // Pre-guard this branch blanked the panel to EmptyState (`setMessages([])`), dropped the turn
+      // key (orphaning the rest of the turn's stamped events) and turned Stop back into Send.
+      expect(store.messages().map((m) => [m.role, m.text])).toEqual([
+        ['user', 'go'],
+        ['assistant', 'streamed reply'],
+      ]);
+      expect(store.streaming()).toBe(true);
+      expect(store.activeTurnId()).toBe('t1');
 
-    port.emit({ type: 'token', text: ' still folds', turnId: 't1' });
-    expect(store.messages().at(-1)?.text).toBe('streamed reply still folds');
+      port.emit({ type: 'token', text: ' still folds', turnId: 't1' });
+      await settle();
+      flush();
+      expect(store.messages().at(-1)?.text).toBe('streamed reply still folds');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('re-targets once the turn settles: a skipped hydrate is re-fired on turn-done', async () => {
     vi.resetModules();
+    vi.useFakeTimers();
+    try {
+      const fake = installSwappableFake();
+      const { store, port } = await bootStreamingOnTab1();
+
+      let threadGets = 0;
+      fake.swap({
+        'session-get': () => midTurnSession,
+        'thread-get': () => {
+          threadGets++;
+          return { ok: true, tabId: 2, thread: [{ role: 'user', text: 'other tab' }] };
+        },
+      });
+      await store.hydrateThread(); // skipped: nothing to merge for a foreign tab
+      flush();
+      await vi.advanceTimersByTimeAsync(TURN_LIVENESS_DELAY_MS + 1);
+      expect(threadGets).toBe(1);
+
+      port.emit({ type: 'turn-done', usage: { steps: 1, tokens: 100 }, turnId: 't1' });
+      await settle();
+      flush();
+      await vi.advanceTimersByTimeAsync(0); // let the re-fired hydrate run
+
+      expect(threadGets).toBe(2); // the panel still ends up on the tab the user is looking at
+      expect(store.viewTabId()).toBe(2);
+      expect(store.messages().map((m) => [m.role, m.text])).toEqual([['user', 'other tab']]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not rebuild the same tab after a mid-turn reconnect', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
     const fake = installSwappableFake();
     const { store, port } = await bootStreamingOnTab1();
-
-    let threadGets = 0;
     fake.swap({
       'session-get': () => midTurnSession,
-      'thread-get': () => {
-        threadGets++;
-        return { ok: false, tabId: 4, error: 'no session' };
-      },
+      'thread-get': () => ({ ok: true, tabId: 1, thread: midTurnThread }),
     });
-    await store.hydrateThread(); // skipped: nothing to merge for a foreign tab
-    expect(threadGets).toBe(1);
+    await store.hydrateThread();
+    port.emit(turnDone(1, 100, 't1'));
+    await settle();
+    expect(store.messages().map((m) => [m.role, m.text])).toEqual([
+      ['user', 'go'],
+      ['assistant', 'streamed reply'],
+    ]);
+  });
 
-    port.emit({ type: 'turn-done', usage: { steps: 1, tokens: 100 }, turnId: 't1' });
-    await new Promise((resolve) => setTimeout(resolve, 0)); // let the re-fired hydrate run
-
-    expect(threadGets).toBe(2); // the panel still ends up on the tab the user is looking at
+  it('adopts a different live turn during the deferred retarget', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    const fake = installSwappableFake();
+    const { store, port } = await bootStreamingOnTab1();
+    let afterSettle = false;
+    fake.swap({
+      'session-get': () =>
+        afterSettle ? { ...midTurnSession, tabId: 2, currentTurnId: 't2' } : midTurnSession,
+      'thread-get': () => ({ ok: true, tabId: 2, thread: [{ role: 'user', text: 'other tab' }] }),
+    });
+    await store.hydrateThread();
+    afterSettle = true;
+    port.emit(turnDone(1, 100, 't1'));
+    await settle();
+    expect(store.viewTabId()).toBe(2);
+    expect(store.streaming()).toBe(true);
+    expect(store.activeTurnId()).toBe('t2');
+    port.emit({ type: 'token', text: 'new reply', turnId: 't2' });
+    await settle();
+    expect(store.messages().at(-1)).toMatchObject({ text: 'new reply', streaming: true });
   });
 
   it('pins the thread-get query to the turn tab mid-turn, and unpins it once idle', async () => {
@@ -1121,64 +1293,81 @@ describe('chat store: a rebuild never clobbers the live local turn (P0 hydrate g
     // follows the tab you're looking at", and a standing pin would freeze the panel on its first
     // conversation forever.
     vi.resetModules();
-    const fake = installSwappableFake();
-    const { store, port } = await bootStreamingOnTab1();
+    vi.useFakeTimers();
+    try {
+      const fake = installSwappableFake();
+      const { store, port } = await bootStreamingOnTab1();
 
-    let asked: Extract<PanelToSw, { type: 'thread-get' }> | undefined;
-    fake.swap({
-      'session-get': () => midTurnSession,
-      'thread-get': (msg) => {
-        asked = msg as Extract<PanelToSw, { type: 'thread-get' }>;
-        return { ok: true, tabId: 1, thread: midTurnThread };
-      },
-    });
-    await store.hydrateThread(); // mid-turn: pinned to the keyed tab
-    expect(asked).toMatchObject({ type: 'thread-get', tabId: 1 });
+      let asked: Extract<PanelToSw, { type: 'thread-get' }> | undefined;
+      fake.swap({
+        'session-get': () => midTurnSession,
+        'thread-get': (msg) => {
+          asked = msg as Extract<PanelToSw, { type: 'thread-get' }>;
+          return { ok: true, tabId: 1, thread: midTurnThread };
+        },
+      });
+      await store.hydrateThread(); // mid-turn: pinned to the keyed tab
+      flush();
+      await vi.advanceTimersByTimeAsync(TURN_LIVENESS_DELAY_MS + 1);
+      expect(asked).toMatchObject({ type: 'thread-get', tabId: 1 });
 
-    port.emit({ type: 'turn-done', usage: { steps: 1, tokens: 100 }, turnId: 't1' });
-    expect(store.streaming()).toBe(false);
-    fake.swap({
-      'session-get': () => idleSession,
-      'thread-get': (msg) => {
-        asked = msg as Extract<PanelToSw, { type: 'thread-get' }>;
-        return { ok: true, tabId: 1, thread: midTurnThread };
-      },
-    });
-    await store.hydrateThread(); // idle: unpinned, so following stays alive
-    expect(asked?.type).toBe('thread-get');
-    expect(asked?.tabId).toBeUndefined();
+      port.emit({ type: 'turn-done', usage: { steps: 1, tokens: 100 }, turnId: 't1' });
+      await settle();
+      flush();
+      expect(store.streaming()).toBe(false);
+      fake.swap({
+        'session-get': () => idleSession,
+        'thread-get': (msg) => {
+          asked = msg as Extract<PanelToSw, { type: 'thread-get' }>;
+          return { ok: true, tabId: 1, thread: midTurnThread };
+        },
+      });
+      await store.hydrateThread(); // idle: unpinned, so following stays alive
+      flush();
+      expect(asked?.type).toBe('thread-get');
+      expect(asked?.tabId).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('still rebuilds when the SW has moved on to another turn', async () => {
     vi.resetModules();
-    const fake = installSwappableFake();
-    const { store } = await bootStreamingOnTab1();
+    vi.useFakeTimers();
+    try {
+      const fake = installSwappableFake();
+      const { store } = await bootStreamingOnTab1();
 
-    fake.swap({
-      'session-get': () => ({
-        ok: true,
-        state: 'running',
-        turnRunning: true,
-        tabId: 1,
-        currentTurnId: 't9',
-      }),
-      'thread-get': () => ({
-        ok: true,
-        tabId: 1,
-        thread: [
-          { role: 'user', text: 'go' },
-          { role: 'assistant', text: 'done elsewhere' },
-        ],
-      }),
-    });
-    await store.hydrateThread();
+      fake.swap({
+        'session-get': () => ({
+          ok: true,
+          state: 'running',
+          turnRunning: true,
+          tabId: 1,
+          currentTurnId: 't9',
+        }),
+        'thread-get': () => ({
+          ok: true,
+          tabId: 1,
+          thread: [
+            { role: 'user', text: 'go' },
+            { role: 'assistant', text: 'done elsewhere' },
+          ],
+        }),
+      });
+      await store.hydrateThread();
+      flush();
+      await vi.advanceTimersByTimeAsync(TURN_LIVENESS_DELAY_MS + 1);
 
-    // The one case the local bubble is provably stale: wholesale replace, adopt the SW's turn.
-    expect(store.messages().map((m) => [m.role, m.text, m.streaming])).toEqual([
-      ['user', 'go', false],
-      ['assistant', 'done elsewhere', false],
-    ]);
-    expect(store.activeTurnId()).toBe('t9');
+      // The one case the local bubble is provably stale: wholesale replace, adopt the SW's turn.
+      expect(store.messages().map((m) => [m.role, m.text, m.streaming])).toEqual([
+        ['user', 'go', false],
+        ['assistant', 'done elsewhere', false],
+      ]);
+      expect(store.activeTurnId()).toBe('t9');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

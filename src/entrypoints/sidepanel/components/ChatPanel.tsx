@@ -1,4 +1,4 @@
-import { createMemo, onMount, Show } from 'solid-js';
+import { createMemo, onSettled, Show } from 'solid-js';
 import {
   error,
   initChatStore,
@@ -35,7 +35,7 @@ import { UsageMeter } from './UsageMeter';
 // backend is connected (ShipBar's own gate). `Composer` owns the input, model quick-switch, and
 // picker-attach affordance.
 export function ChatPanel() {
-  onMount(() => {
+  onSettled(() => {
     initChatStore();
     initFocusStore();
     initReadinessStore();

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import {
   collapsedCalls,
@@ -72,6 +72,9 @@ function runHeader(): HTMLElement {
 
 function expandRun(): void {
   fireEvent.click(runHeader());
+  // Solid 2 commits event-handler signal writes on the next flush, so the expanded rows are not
+  // in the DOM until the write drains.
+  flush();
 }
 
 describe('<ToolCallList>', () => {
@@ -191,6 +194,7 @@ describe('<ToolCallList>', () => {
     expect(screen.queryByText('#cta')).not.toBeInTheDocument();
 
     fireEvent.click(row);
+    flush();
 
     expect(row).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('#cta')).toBeInTheDocument();
@@ -283,6 +287,7 @@ describe('collapsed runs', () => {
     expect(header).toHaveTextContent('1 failed');
 
     fireEvent.click(header);
+    flush();
     expect(screen.getAllByRole('listitem')).toHaveLength(4);
   });
 
@@ -317,6 +322,7 @@ describe('collapsed runs', () => {
 
     setCalls(SETTLED);
     setStreaming(false);
+    flush();
 
     expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0);
     expect(screen.getByText('screenshot')).toBeInTheDocument();

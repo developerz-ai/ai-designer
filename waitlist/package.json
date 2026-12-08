@@ -14,15 +14,15 @@
     "test": "bun run lint && bun run typecheck && vitest run"
   },
   "dependencies": {
-    "hono": "^4.13.20",
-    "nodemailer": "10.6.3",
-    "postgres": "^4.1.1"
+    "hono": "^5.0.0",
+    "nodemailer": "^10.6.5",
+    "postgres": "^4.3.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.10",
     "@types/bun": "^1.4.5",
     "@types/nodemailer": "^8.0.2",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { i18n } from '#i18n';
 import { changeset, initChangesetStore, refreshChangeset } from '../stores/changeset';
 import { setTab, type Tab, tab } from '../stores/nav';
@@ -55,12 +55,12 @@ export function roomName(id: Tab): string {
 
 export function NavMenu() {
   const [open, setOpen] = createSignal(false);
-  let menu: HTMLElement | undefined;
+  let menu!: HTMLElement;
 
   // Moved verbatim from TabBar: `initChangesetStore` only SUBSCRIBES, so without the refresh a
   // panel reopened on a session that already had edits showed no count until the agent happened
   // to record another one — the badge silently wrong in exactly the case it exists for.
-  onMount(() => {
+  onSettled(() => {
     initChangesetStore();
     void refreshChangeset();
   });
@@ -72,7 +72,7 @@ export function NavMenu() {
   // WCAG 2.2 AA 2.4.11 Focus Not Obscured. Feature-guarded: jsdom has no `hidePopover`.
   function closeOnFocusLeave(event: FocusEvent): void {
     const next = event.relatedTarget;
-    if (!menu || (next instanceof Node && menu.contains(next))) return;
+    if (next instanceof Node && menu.contains(next)) return;
     if ('hidePopover' in menu) menu.hidePopover();
   }
 
@@ -90,7 +90,7 @@ export function NavMenu() {
           // Declared, not inferred. A `popovertarget` invoker gets an implicit expanded state in
           // Chrome, but this also builds for Firefox (`bun run dev:firefox`), where that mapping
           // is not something to bet an a11y attribute on.
-          aria-expanded={open()}
+          aria-expanded={open() ? 'true' : 'false'}
         >
           <span class="dz-nav__wordmark">{i18n.t('app.panelTitle')}</span>
           <Icon name="chevronDown" size="sm" class="dz-nav__chevron dz-icon--fixed" />
@@ -103,8 +103,8 @@ export function NavMenu() {
         popover
         class="dz-nav__menu"
         aria-label={i18n.t('app.nav.ariaLabel')}
-        on:toggle={(event) => setOpen(event.newState === 'open')}
-        on:focusout={closeOnFocusLeave}
+        onToggle={(event: ToggleEvent) => setOpen(event.newState === 'open')}
+        onFocusOut={closeOnFocusLeave}
       >
         <For each={roomSpecs()}>
           {(spec) => (
@@ -121,7 +121,9 @@ export function NavMenu() {
               // locates them as buttons. This is APG's Disclosure Navigation Menu, where Tab is
               // the required keyboard model.
               aria-current={tab() === spec.id ? 'page' : undefined}
-              onClick={() => setTab(spec.id)}
+              onClick={() => {
+                setTab(spec.id);
+              }}
             >
               <Icon name={spec.icon} size="sm" class="dz-icon--fixed" />
               <span class="dz-nav__label">{spec.name}</span>

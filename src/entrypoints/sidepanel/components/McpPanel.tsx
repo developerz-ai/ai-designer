@@ -1,4 +1,4 @@
-import { createSignal, For, onMount, Show } from 'solid-js';
+import { createSignal, For, onSettled, Show } from 'solid-js';
 import { i18n } from '#i18n';
 import { MCP_BACKEND_PRESETS, type McpBackendPreset } from '@/mcp/presets';
 import type { AuthKind, McpServer } from '@/shared/messages';
@@ -44,7 +44,7 @@ export function McpPanel() {
   const [url, setUrl] = createSignal('');
   const [authKind, setAuthKind] = createSignal<AuthKind>('none');
 
-  onMount(() => {
+  onSettled(() => {
     initMcpStore();
     void hydrateMcp();
   });
@@ -106,7 +106,7 @@ export function McpPanel() {
       <ul class="dz-mcp__list">
         <For each={servers}>
           {(s) => (
-            <li class="dz-mcp__item" classList={{ 'is-disabled': !s.enabled }}>
+            <li class={{ 'dz-mcp__item': true, 'is-disabled': !s.enabled }}>
               <span class={`dz-mcp__status is-${s.status}`}>
                 <Icon name={statusIcon(s.status)} size="sm" />
               </span>
@@ -127,7 +127,13 @@ export function McpPanel() {
                   </button>
                 </Show>
                 <Show when={s.authKind !== 'none'}>
-                  <button type="button" class="dz-mcp__ghost" onClick={() => setAuthTarget(s)}>
+                  <button
+                    type="button"
+                    class="dz-mcp__ghost"
+                    onClick={() => {
+                      setAuthTarget(s);
+                    }}
+                  >
                     {i18n.t('mcp.server.authorize')}
                   </button>
                 </Show>

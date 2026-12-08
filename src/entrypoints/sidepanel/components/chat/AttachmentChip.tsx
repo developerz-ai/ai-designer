@@ -44,8 +44,10 @@ export interface AttachmentChipProps {
 export function AttachmentChip(props: AttachmentChipProps) {
   return (
     <span
-      class="dz-attachment-chip"
-      classList={{ 'dz-attachment-chip--truncated': isTruncated(props.attachment) }}
+      class={{
+        'dz-attachment-chip': true,
+        'dz-attachment-chip--truncated': isTruncated(props.attachment),
+      }}
     >
       <Show
         when={props.attachment.kind === 'image' ? props.attachment : undefined}
@@ -75,7 +77,9 @@ export function AttachmentChip(props: AttachmentChipProps) {
           // Names WHICH attachment it detaches: six identical "Remove" buttons in a row is a
           // tray a screen-reader user cannot navigate.
           aria-label={i18n.t('attachments.remove.ariaLabel', [props.attachment.name])}
-          onClick={() => props.onRemove?.()}
+          onClick={() => {
+            props.onRemove?.();
+          }}
         >
           <Icon name="close" size="sm" class="dz-icon--fixed" />
         </button>

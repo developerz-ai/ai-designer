@@ -1,5 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flush } from 'solid-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PreStart } from '@/entrypoints/sidepanel/components/PreStart';
+import { hydrateReadiness } from '@/entrypoints/sidepanel/stores/readiness';
 import type { PanelToSw, ReadinessState } from '@/shared/messages';
 
 // The pre-Start Chat surface. Before this component the first screen after install was one dead
@@ -40,18 +43,14 @@ function installChromeFake(state: ReadinessState): { sent: PanelToSw[] } {
   return { sent };
 }
 
-/** Fresh module graph per spec — the readiness/session stores are module singletons. */
+/** Statically imported component and store share one Solid graph; hydrate before mounting. */
 async function mount(onOpenSettings = vi.fn()) {
-  const { PreStart } = await import('@/entrypoints/sidepanel/components/PreStart');
-  const { hydrateReadiness } = await import('@/entrypoints/sidepanel/stores/readiness');
-  render(() => <PreStart onOpenSettings={onOpenSettings} />);
   await hydrateReadiness();
+  flush();
+  render(() => <PreStart onOpenSettings={onOpenSettings} />);
+  flush();
   return { onOpenSettings };
 }
-
-beforeEach(() => {
-  vi.resetModules();
-});
 
 afterEach(() => {
   (globalThis as { chrome?: unknown }).chrome = undefined;

@@ -3,7 +3,7 @@
 // ever stops running under vitest, a mounted component renders nothing and every
 // component spec fails with a confusing "element not found" — this file names the cause.
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
 function Probe(props: { onPress: () => void }) {
@@ -35,6 +35,7 @@ describe('component-test harness', () => {
 
     expect(btn).toHaveTextContent('pressed 0');
     fireEvent.click(btn);
+    flush();
     expect(onPress).toHaveBeenCalledTimes(1);
     // Reactive re-render, not a full remount — proves the transform is the real Solid one.
     expect(btn).toHaveTextContent('pressed 1');

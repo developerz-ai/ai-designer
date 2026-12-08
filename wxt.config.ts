@@ -1,3 +1,4 @@
+import solid from '@solidjs/vite-plugin';
 import { defineConfig } from 'wxt';
 import { extensionId, publicKeyBase64 } from './scripts/crx-key';
 
@@ -42,7 +43,7 @@ export default defineConfig({
   // @wxt-dev/i18n: type-safe browser.i18n wrapper. Messages live in src/locales/<lang>.yml;
   // `wxt prepare` generates _locales/ + the typed `#i18n` module. default_locale below is
   // required for the manifest __MSG_*__ substitutions to resolve.
-  modules: ['@wxt-dev/module-solid', '@wxt-dev/i18n/module'],
+  modules: ['@wxt-dev/i18n/module'],
   // `wxt zip -b firefox` also emits a SOURCES zip for AMO review, packed from the repo root. It does
   // not read .gitignore: a local run packed keys/designer.pem — the signing key that IS the
   // extension ID — plus any local .env / .env.* with a provider key. test/unit/zip-sources.test.ts pins this.
@@ -145,6 +146,15 @@ export default defineConfig({
     },
   }),
   vite: () => ({
+    // Solid 2 removed the `solid-js/web`, `solid-js/store`, `solid-js/html` and `solid-js/h`
+    // subpaths. @wxt-dev/module-solid loads vite-plugin-solid (Solid 1), whose config hook
+    // resolves those removed paths, so `wxt build` dies with four "is not exported" errors
+    // before compiling any component. @solidjs/vite-plugin is the Solid 2 compiler and is
+    // already used by vitest.config.ts; wire it here so the extension build compiles JSX with
+    // the same runtime (the side panel renders from @solidjs/web, not solid-js/web).
+    // `ssr: false` keeps the client/DOM output. HMR is a no-op in a build; in dev it serves
+    // the side panel's own module graph, so the default refresh runtime is fine.
+    plugins: solid({ ssr: false }),
     // `wxt prepare`/`wxt dev` import every entrypoint through vite-node. When the wxt CLI
     // runs under Bun (Windows dev boxes without Node — Bun's .exe shims execute node-shebang
     // bins with Bun itself), vite-node externalizes zod and native-imports it. Bun exposes

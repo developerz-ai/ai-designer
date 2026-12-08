@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PanelToSw } from '@/shared/messages';
 
+/** vi.resetModules() loads a fresh Solid graph; the dynamic import targets the live one. */
+async function flushFresh(): Promise<void> {
+  const { flush } = await import('solid-js');
+  flush();
+}
+
 // The Save click has to request a not-yet-granted custom host's permission itself —
 // chrome.permissions.request only resolves within the SAME live user gesture, and that
 // gesture does not survive the hop across chrome.runtime.sendMessage to the service
@@ -114,6 +120,7 @@ describe('settings store: saveProvider requests a custom host grant from the Sav
 
     store.selectPreset('custom');
     store.setCustomBaseURL('http://localhost:4999/v1');
+    await flushFresh();
     await store.saveProvider('sk-test', 'local-model');
 
     expect(request).toHaveBeenCalledWith({ origins: ['http://localhost/*'] });
@@ -132,6 +139,7 @@ describe('settings store: saveProvider requests a custom host grant from the Sav
 
     store.selectPreset('custom');
     store.setCustomBaseURL('http://localhost:4999/v1');
+    await flushFresh();
     await store.saveProvider('sk-test', 'local-model');
 
     expect(request).toHaveBeenCalledWith({ origins: ['http://localhost/*'] });
@@ -153,6 +161,7 @@ describe('settings store: saveProvider requests a custom host grant from the Sav
 
     store.selectPreset('custom');
     store.setCustomBaseURL('http://localhost:4999/v1');
+    await flushFresh();
     await store.saveProvider('sk-test', 'local-model');
 
     const sentTypes = sendMessage.mock.calls.map((c) => (c[0] as PanelToSw).type);
@@ -239,6 +248,7 @@ describe('settings store: budget preset persists and round-trips with the provid
 
     // A capped tier's hint owns the BYOK cost instead.
     store.pickBudgetPreset('high');
+    await flushFresh();
     expect(store.budgetPresetHint()).toContain('API budget');
   });
 });

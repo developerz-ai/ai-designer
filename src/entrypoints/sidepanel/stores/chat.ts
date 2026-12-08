@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import type { Attachment, Attachments } from '@/shared/attachments';
 import type { Edit } from '@/shared/changeset';
 import type {
@@ -446,7 +446,7 @@ async function confirmTurnLiveness(): Promise<void> {
     setMessages(endStreaming);
     setStreaming(false);
     setActiveTurnId(null);
-    flushPendingRehydrate();
+    flushPendingRehydrate(keyed);
   } catch {
     // Transport hiccup — keep streaming; the next state push re-schedules the check.
   }
@@ -469,8 +469,16 @@ const MAX_HELD_EVENTS = 200;
 let conversationGen = 0;
 
 function onStream(msg: SwToPanel): void {
+  onStreamWithKey(msg, activeTurnId());
+}
+
+/** Fold a stream event against an explicit turn key. Solid 2 batches signal writes onto the
+ *  microtask queue, so a read of `activeTurnId()` in the same turn as `setActiveTurnId` (the
+ *  send-ack replay) sees the STALE value and wrongly drops the held events. Passing the key
+ *  explicitly makes each replayed event classify against the ack's value. */
+function onStreamWithKey(msg: SwToPanel, keyedTurnId: string | null): void {
   const verdict = classifyEvent(msg, {
-    activeTurnId: activeTurnId(),
+    activeTurnId: keyedTurnId,
     streaming: streaming(),
     viewTabId: viewTabId(),
   });
@@ -489,7 +497,7 @@ function onStream(msg: SwToPanel): void {
   if (msg.type === 'turn-done') {
     setStreaming(false);
     setActiveTurnId(null);
-    flushPendingRehydrate();
+    flushPendingRehydrate(keyedTurnId);
   } else if (msg.type === 'error') {
     // Attributed (or turnless-while-idle) — terminal for the turn, but keep the turn key: the
     // SW still emits the settling `turn-done` (with the session's usage) after an error, and
@@ -499,7 +507,7 @@ function onStream(msg: SwToPanel): void {
     if (msg.state !== 'running') {
       setStreaming(false);
       setActiveTurnId(null);
-      flushPendingRehydrate();
+      flushPendingRehydrate(keyedTurnId);
     } else if (msg.turnRunning === false && streaming()) {
       scheduleTurnLivenessCheck();
     }
@@ -526,7 +534,10 @@ export function initChatStore(): void {
   chrome.tabs?.onActivated?.addListener?.((info) => {
     // Mid-turn the hydrate below is PINNED to the turn's tab, so it can never move the view —
     // remember the switch and re-key once the turn settles, or the chat stays on the old tab
-    // while the changeset follows the new one and its edits are dropped as foreign.
+    // while the changeset follows the new one and its edits are dropped as foreign. Only a REAL
+    // switch needs that: reactivating the tab already shown (a focus bounce, a redundant event)
+    // has nothing to re-key, and a post-turn rebuild would replace streamed text with the SW's
+    // mid-turn thread, which does not hold the reply yet.
     if (streaming() && info.tabId !== viewTabId()) pendingRehydrate = true;
     retarget();
   });
@@ -541,11 +552,15 @@ let hydrateSeq = 0;
 // live turn outranks it. Remembered and re-fired when the turn settles, so the panel still ends
 // up on the tab the user is looking at.
 let pendingRehydrate = false;
-
-function flushPendingRehydrate(): void {
+function flushPendingRehydrate(settledTurnId: string | null): void {
   if (!pendingRehydrate) return;
   pendingRehydrate = false;
-  void hydrateThread();
+  // The caller is settling the turn in the same batch (setStreaming(false),
+  // setActiveTurnId(null)). Solid 2 defers those writes to the microtask queue; commit them
+  // before the re-fired hydrate reads `streaming()`/`activeTurnId()` to decide whether the
+  // transcript can be keyed to the followed tab.
+  flush();
+  void hydrateThread(settledTurnId);
 }
 
 /** Rebuild the transcript from the SW's per-tab thread (#168 finding 3): `session-get` for the
@@ -557,11 +572,17 @@ function flushPendingRehydrate(): void {
  *  observes another window's stream stays unkeyed and drops those events, while a panel that just
  *  rebuilt shows a coherent transcript for the turn it adopts. Failures leave the current view
  *  untouched (hydration is advisory; the next trigger retries). */
-export async function hydrateThread(): Promise<void> {
+export async function hydrateThread(settledTurnId: string | null = null): Promise<void> {
   const seq = ++hydrateSeq;
   try {
     const s = await request({ type: 'session-get' }, SessionStateResult);
     if (seq !== hydrateSeq) return;
+    // Solid 2 batches writes to the microtask queue: a hydrate fired in the same tick as a send
+    // (or its ack) would read a stale `streaming()`/`activeTurnId()` and skip the local-turn guard,
+    // letting a foreign thread-get wipe the bubble. Snapshot the live values once, after the
+    // replies have drained the queue.
+    flush();
+    const local = { streaming: streaming(), activeTurnId: activeTurnId() };
     // Pinned to the tab this transcript is keyed to ONLY while this panel believes a turn is in
     // flight: mid-turn the transcript belongs to the turn's tab (and the pin protects even across
     // an SW restart that lost `runningTurnTabId`), so a tab switch must not re-target the query
@@ -571,11 +592,11 @@ export async function hydrateThread(): Promise<void> {
     // first conversation forever (an explicit ask wins SW-side whenever the pinned tab has a
     // session).
     const t = await request(
-      { type: 'thread-get', tabId: streaming() ? (viewTabId() ?? undefined) : undefined },
+      { type: 'thread-get', tabId: local.streaming ? (viewTabId() ?? undefined) : undefined },
       ThreadGetResult,
     );
     if (seq !== hydrateSeq) return;
-    if (keepsLocalTurn({ streaming: streaming(), activeTurnId: activeTurnId() }, s)) {
+    if (keepsLocalTurn(local, s)) {
       // Never `setMessages([])`, never drop the turn key (`classifyEvent` would then DROP the rest
       // of this turn's own stamped events), never lower `streaming` (that turns Stop back into
       // Send while the agent is still editing the page).
@@ -601,8 +622,10 @@ export async function hydrateThread(): Promise<void> {
     if (viewTabId() !== t.tabId) setUsage(ZERO_USAGE); // per-tab spend; next turn-done re-syncs
     setViewTabId(t.tabId);
     setMessages(threadToMessages(t.thread ?? []));
-    setActiveTurnId(s.turnRunning ? (s.currentTurnId ?? null) : null);
-    setStreaming(s.turnRunning);
+    // Do not resurrect a lagging snapshot of the settled turn, but adopt a newer live turn.
+    const turnRunning = s.turnRunning && !(settledTurnId && s.currentTurnId === settledTurnId);
+    setActiveTurnId(turnRunning ? (s.currentTurnId ?? null) : null);
+    setStreaming(turnRunning);
   } catch {
     // Advisory: a failed hydrate (pre-#168 SW without `thread-get`, transport blip) keeps the
     // stream-built view as-is instead of blanking it.
@@ -634,6 +657,10 @@ export async function send(
   if (!trimmed || streaming()) return false;
   setError(null);
   setStreaming(true);
+  // Solid 2 defers writes to the microtask queue. A stream event emitted between this call and
+  // `await request(...)` (a fast fake/port, a synchronous SW echo) would otherwise read a stale
+  // `streaming()` and fold a turn event into an idle transcript. Commit before awaiting.
+  flush();
   ackPending = true;
   mergedDuringAck = false;
   const gen = conversationGen;
@@ -675,11 +702,12 @@ export async function send(
     );
     // Key the panel to this turn (`null` = a pre-#168 SW that acks without a turnId — unstamped
     // events keep folding), then replay any stamped events that beat the ack.
-    setActiveTurnId(r.turnId ?? null);
+    const turnId = r.turnId ?? null;
+    setActiveTurnId(turnId);
     const held = heldTurnEvents;
     heldTurnEvents = [];
     ackPending = false;
-    for (const m of held) onStream(m);
+    for (const m of held) onStreamWithKey(m, turnId);
     return true;
   } catch (e) {
     if (gen === conversationGen) {
