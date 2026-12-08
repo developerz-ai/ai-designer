@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RunTurnArgs, TurnOutcome } from '@/agent/loop';
+import backgroundMain from '@/entrypoints/background';
 import type { Edit } from '@/shared/changeset';
 import type { ToolResult } from '@/shared/messages';
 
@@ -147,9 +148,12 @@ function boot(
   return { session, local, rpc, commit, closeTab, push };
 }
 
-async function start(): Promise<void> {
-  const { default: main } = await import('@/entrypoints/background');
-  (main as unknown as () => void)();
+function start(): void {
+  // Module-scope import moves the SW's cold Vite transform outside the 5s test timeout.
+  // A single DZ_TEST_WORKERS=1 run of the first navigation test measured a fresh dynamic
+  // import at 2291 ms and its user-message RPC at 21 ms (performance.now around each await).
+  // This run did not reproduce the timeout; timings vary with load and do not prove its cause.
+  (backgroundMain as unknown as () => void)();
 }
 
 type MinimalExecute = (input: unknown, opts: Record<string, unknown>) => Promise<ToolResult>;
@@ -185,7 +189,7 @@ afterEach(async () => {
 describe('agent navigation mid-turn', () => {
   it('an agent click that commits a new document rebases the turn; later edits persist', async () => {
     const env = boot();
-    await start();
+    start();
     expect((await env.rpc({ type: 'user-message', text: 'go to checkout' })).ok).toBe(true);
     const turn = turns[0];
     if (!turn?.interact) throw new Error('no turn');
@@ -214,7 +218,7 @@ describe('agent navigation mid-turn', () => {
 
   it('a commit with no agent interaction still aborts the turn', async () => {
     const env = boot();
-    await start();
+    start();
     await env.rpc({ type: 'user-message', text: 'make it pop' });
     const turn = turns[0];
     env.commit(NEW);
@@ -225,7 +229,7 @@ describe('agent navigation mid-turn', () => {
 describe('tab closed mid-turn', () => {
   it('aborts the turn and refuses every later changeset write for that tab', async () => {
     const env = boot();
-    await start();
+    start();
     await env.rpc({ type: 'user-message', text: 'make it pop' });
     const turn = turns[0];
     if (!turn) throw new Error('no turn');
@@ -254,7 +258,7 @@ describe('Stop / newer Send during turn setup', () => {
         return [{ id: 7, url: OLD }];
       },
     });
-    await start();
+    start();
     const sent = env.rpc({ type: 'user-message', text: 'make it pop' });
     await vi.waitFor(() => expect(calls).toBe(1));
     await env.rpc({ type: 'session-stop' });
@@ -279,7 +283,7 @@ describe('Stop / newer Send during turn setup', () => {
         return [{ id: 7, url: OLD }];
       },
     });
-    await start();
+    start();
     const older = env.rpc({ type: 'user-message', text: 'first' });
     await vi.waitFor(() => expect(calls).toBe(1));
     const newer = await env.rpc({ type: 'user-message', text: 'second' });
@@ -297,7 +301,7 @@ describe('injected stylesheets reach the changeset', () => {
 
   it('a stylesheet-recorded push lands in the persisted record (mid-turn), and a revert(null) removes it (between turns)', async () => {
     const env = boot();
-    await start();
+    start();
     await env.rpc({ type: 'user-message', text: 'overhaul the design' });
 
     env.push({
@@ -326,7 +330,7 @@ describe('injected stylesheets reach the changeset', () => {
 
   it('a later turn can still undo a replacement recorded in an earlier turn (history carried into the turn store)', async () => {
     const env = boot();
-    await start();
+    start();
     const turnDone = async () => {
       for (const done of finish.splice(0)) done(OUTCOME);
       await vi.waitFor(async () => {
@@ -358,7 +362,7 @@ describe('injected stylesheets reach the changeset', () => {
 describe('escaped errors after the conversation is gone', () => {
   it('fall back to the SW-global ring instead of vanishing', async () => {
     const env = boot();
-    await start();
+    start();
     await env.rpc({ type: 'user-message', text: 'make it pop' }); // lastTurnTabId = 7
     env.closeTab(); // …whose session is then cleared
     await vi.waitFor(() => expect(env.session['session:7']).toBeUndefined());
@@ -386,7 +390,7 @@ describe('a new Send resolving its tab', () => {
         return [{ id: 9, url: 'https://other.example/' }];
       },
     });
-    await start();
+    start();
     expect((await env.rpc({ type: 'user-message', text: 'first, on tab 7' })).ok).toBe(true);
     const second = env.rpc({ type: 'user-message', text: 'second, on tab 9' });
     await vi.waitFor(() => expect(calls).toBe(2));
@@ -421,7 +425,7 @@ describe('mcp-auth-start with a denied token endpoint', () => {
         'mcp:oauth-configs': { s1: oldConfig },
       },
     });
-    await start();
+    start();
     const reply = await env.rpc({
       type: 'mcp-auth-start',
       id: 's1',
@@ -440,7 +444,7 @@ describe('mcp-auth-start with a denied token endpoint', () => {
 describe('a stylesheet push from a document that is no longer current', () => {
   it('is dropped instead of landing in the new document’s record', async () => {
     const env = boot();
-    await start();
+    start();
     env.commit(OLD, 'doc-old');
     await env.rpc({ type: 'user-message', text: 'overhaul the design' });
     const turn = turns[0];

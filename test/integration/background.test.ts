@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ReportInput } from '@/agent/report';
+import backgroundMain from '@/entrypoints/background';
 
 vi.mock('#imports', () => ({ defineBackground: (callback: () => void) => callback }));
 vi.mock('@/agent/config-store', async (importOriginal) => ({
@@ -113,8 +114,7 @@ it('isolates hydrated diagnostics across navigation and preserves them through f
     },
     action: { onClicked: event },
   });
-  const { default: start } = await import('@/entrypoints/background');
-  (start as unknown as () => void)();
+  (backgroundMain as unknown as () => void)();
   const signal = (message: string, documentId: string) => {
     for (const listener of messages)
       listener(
