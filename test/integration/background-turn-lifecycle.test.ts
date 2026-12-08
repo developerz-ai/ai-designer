@@ -149,10 +149,10 @@ function boot(
 }
 
 function start(): void {
-  // The SW is imported at module scope so its cold Vite transform (the 3310-line entrypoint,
-  // the AI SDK graph, zod inlined in vitest.config.ts) is paid during collection, not inside
-  // a test's 5s timeout. The reported single-worker timeout was the first `await import(...)`
-  // itself: with the transform paid at collection, RPCs here run in well under a second.
+  // Module-scope import moves the SW's cold Vite transform outside the 5s test timeout.
+  // A single DZ_TEST_WORKERS=1 run of the first navigation test measured a fresh dynamic
+  // import at 2291 ms and its user-message RPC at 21 ms (performance.now around each await).
+  // This run did not reproduce the timeout; timings vary with load and do not prove its cause.
   (backgroundMain as unknown as () => void)();
 }
 
