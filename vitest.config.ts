@@ -12,6 +12,12 @@ const isCI = !!process.env.CI;
 const envWorkers = Number(process.env.DZ_TEST_WORKERS);
 const localMax = Number.isFinite(envWorkers) && envWorkers > 0 ? envWorkers : 2;
 
+// Invariant for the background integration suites: import `@/entrypoints/background` at MODULE
+// SCOPE. Its cold Vite transform (3310-line SW + AI SDK graph, zod inlined below at line 68) can
+// take longer than the 5s default testTimeout when the gate runs one worker. Collection is outside
+// any test's timeout; only the first suite pays that cost and the rest reuse the transform. Never
+// raise `testTimeout` globally to hide it.
+
 // Unit + integration share one runner; the npm scripts filter by directory
 // (`vitest run unit` / `vitest run integration`) for local iteration — CI runs both
 // directories in one `vitest run` (one worker pool), not as parallel jobs.
