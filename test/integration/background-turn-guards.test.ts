@@ -1,4 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
+// Preload the SW at collection so its cold Vite transform stays outside the 5s per-test timeout.
+// The per-case `vi.resetModules()` + dynamic import below still re-evaluates the module for each
+// case's config state; only the transform cost is cached.
+import '@/entrypoints/background';
 
 // The REAL background.ts (stubbed `chrome`, as background.test.ts boots it): a `user-message` its
 // guards refuse must REJECT the ack. It used to post an unstamped stream error and ack

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import backgroundMain from '@/entrypoints/background';
 
 // The REAL background.ts (stubbed `chrome`, as background.test.ts boots it). A turn whose SETUP
 // throws after it installed its abort controller (here: the session write fails) must not leave the
@@ -74,8 +75,7 @@ it('a turn whose setup throws releases the running-turn state', async () => {
     },
     action: { onClicked: event },
   });
-  const { default: start } = await import('@/entrypoints/background');
-  (start as unknown as () => void)();
+  (backgroundMain as unknown as () => void)();
   const rpc = (message: object) =>
     new Promise<Record<string, unknown>>((resolve) => {
       for (const listener of listeners)
