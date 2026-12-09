@@ -62,7 +62,7 @@ Dev builds (`bun run dev`) skip minification for fast HMR.
 | `Typecheck` | `bun run postinstall` → `bun run typecheck` | — |
 | `Test (unit + integration)` | `bun run test` — ONE job, one vitest pool over unit + integration | — |
 | `Build extension` | `bun run release`, then the emitted image-worker check; uploads `extension-zip` | `Lint`, `Typecheck` |
-| `Test (e2e)` | `bun run build` → Playwright Chromium → `bun run test:e2e` | `Lint`, `Typecheck` |
+| `Test (e2e)` | `bun run build` → Playwright Chromium → `bun run test:e2e`, then `bun run build:dev` and the same specs on Solid's development build (`DZ_EXTENSION_DIR=build/chrome-mv3-dev`) | `Lint`, `Typecheck` |
 | `actionlint` | downloads actionlint 1.7.12, lints the workflows | — |
 
 This section used to name the unit suite and the integration suite as separate CI jobs, all of them

@@ -152,6 +152,16 @@ jobs:
         run: bunx playwright install --with-deps chromium
       - name: E2E tests
         run: bun run test:e2e
+      # The shipped build strips Solid's development checks, so a signal write inside an owned
+      # scope (REACTIVE_WRITE_IN_OWNED_SCOPE) is invisible above. Same specs against the build that
+      # bundles Solid's development runtime; the `solidDiagnostics` fixture in
+      # test/e2e/fixtures.ts fails any test whose console reports a Solid diagnostic.
+      - name: Build extension with Solid's development runtime (build/chrome-mv3-dev)
+        run: bun run build:dev
+      - name: E2E tests (Solid development build)
+        run: bun run test:e2e
+        env:
+          DZ_EXTENSION_DIR: build/chrome-mv3-dev
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -159,39 +169,6 @@ jobs:
           name: playwright-report
           path: playwright-report/
           if-no-files-found: ignore
-
-  test-e2e-solid-dev:
-    name: Test (e2e, Solid development build)
-    # The shipped build strips Solid's development checks, so a signal write inside an owned scope
-    # (REACTIVE_WRITE_IN_OWNED_SCOPE) is invisible to every other job here. This one bundles Solid's
-    # development runtime (`bun run build:dev`) and runs the same specs; the `solidDiagnostics`
-    # fixture in test/e2e/fixtures.ts fails any test whose console reports a Solid diagnostic.
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    needs: [lint, typecheck]
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: ./.github/actions/bun-setup
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-      - name: Build extension with Solid's development runtime (build/chrome-mv3-dev)
-        run: bun run build:dev
-      - name: Resolve Playwright version
-        id: pw
-        run: echo "version=$(bunx playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
-      - name: Install Playwright Chromium
-        run: bunx playwright install --with-deps chromium
-      - name: E2E tests (development build)
-        run: bun run test:e2e
-        env:
-          DZ_EXTENSION_DIR: build/chrome-mv3-dev
 
   actionlint:
     name: actionlint
