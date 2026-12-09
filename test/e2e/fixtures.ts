@@ -12,7 +12,7 @@ import { RESOURCE_OF } from '@/agent/tools/resources';
 // build that bundles Solid's development runtime; see the `solidDiagnostics` fixture below.
 const extensionDir = process.env.DZ_EXTENSION_DIR ?? 'build/chrome-mv3';
 const pathToExtension = path.resolve(process.cwd(), extensionDir);
-const solidDevBuild = extensionDir.endsWith('-dev');
+const solidDevBuild = path.basename(pathToExtension).endsWith('-dev');
 
 /**
  * Stub the endpoint `validateProvider` actually probes for an AUTH verdict. `/models` is not it on
