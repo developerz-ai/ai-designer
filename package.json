@@ -21,6 +21,7 @@
     "local": "bash scripts/build-local.sh",
     "dev:firefox": "wxt -b firefox",
     "build": "bun run crx:key && wxt build && bun run crx",
+    "build:dev": "wxt build --mode development",
     "build:firefox": "wxt build -b firefox",
     "crx": "bash scripts/pack-crx.sh",
     "crx:key": "bun scripts/crx-key.ts --ensure",

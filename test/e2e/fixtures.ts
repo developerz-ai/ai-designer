@@ -8,7 +8,11 @@ import { RESOURCE_OF } from '@/agent/tools/resources';
 // runs extensions in the new headless mode — so this works in CI with no xvfb.
 // `playwright test` runs from the repo root, so process.cwd() is the repo root.
 // (ESM repo — `__dirname` is undefined here.) Requires `bun run build` first.
-const pathToExtension = path.resolve(process.cwd(), 'build/chrome-mv3');
+// `DZ_EXTENSION_DIR=build/chrome-mv3-dev` (after `bun run build:dev`) runs the suite against the
+// build that bundles Solid's development runtime; see the `solidDiagnostics` fixture below.
+const extensionDir = process.env.DZ_EXTENSION_DIR ?? 'build/chrome-mv3';
+const pathToExtension = path.resolve(process.cwd(), extensionDir);
+const solidDevBuild = extensionDir.endsWith('-dev');
 
 /**
  * Stub the endpoint `validateProvider` actually probes for an AUTH verdict. `/models` is not it on
@@ -29,6 +33,7 @@ export async function stubAuthProbe(context: BrowserContext, baseURL: string): P
 }
 
 export const test = base.extend<{
+  solidDiagnostics: undefined;
   context: BrowserContext;
   extensionId: string;
   openExtensionPage: (relativePath: string, opts?: { firstRun?: boolean }) => Promise<Page>;
@@ -58,6 +63,25 @@ export const test = base.extend<{
     await use(context);
     await context.close();
   },
+
+  // Solid's development build reports REACTIVE_WRITE_IN_OWNED_SCOPE, CLEANUP_IN_FORBIDDEN_SCOPE
+  // and friends as `[CODE] ...` console errors or uncaught exceptions; the production build
+  // strips them, so the default build can stay green while the dev runtime crashes. Only active
+  // against the `-dev` build. Every code is `[X_Y]` in upper snake case.
+  solidDiagnostics: [
+    async ({ context }, use) => {
+      const seen: string[] = [];
+      if (solidDevBuild) {
+        context.on('console', (m) => {
+          if (m.type() === 'error' && /\[[A-Z]+(_[A-Z]+)+\]/.test(m.text())) seen.push(m.text());
+        });
+        context.on('weberror', (e) => seen.push(e.error().message));
+      }
+      await use(undefined);
+      expect(seen, 'Solid development diagnostics').toEqual([]);
+    },
+    { auto: true },
+  ],
 
   // MV3 extension id = host of the service-worker URL (chrome-extension://<id>/background.js).
   extensionId: async ({ context }, use) => {
