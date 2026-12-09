@@ -145,7 +145,12 @@ export default defineConfig({
       '128': '/icon/icon-128.png',
     },
   }),
-  vite: () => ({
+  vite: ({ mode }) => ({
+    // `wxt build --mode development` (-> build/chrome-mv3-dev, see `bun run build:dev`) bundles
+    // Solid's development build: it throws REACTIVE_WRITE_IN_OWNED_SCOPE and the other
+    // diagnostics that production strips. `wxt build` forces NODE_ENV=production, so the
+    // `development` export condition has to be asked for.
+    resolve: mode === 'development' ? { conditions: ['module', 'browser', 'development'] } : {},
     // Solid 2 removed the `solid-js/web`, `solid-js/store`, `solid-js/html` and `solid-js/h`
     // subpaths. @wxt-dev/module-solid loads vite-plugin-solid (Solid 1), whose config hook
     // resolves those removed paths, so `wxt build` dies with four "is not exported" errors

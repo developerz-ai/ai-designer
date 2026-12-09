@@ -42,14 +42,19 @@ export function ChangesetPreview() {
   const [clearArmed, setClearArmed] = createSignal(false);
   let clearTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const disarmClear = () => {
+  const stopClearTimer = () => {
     if (clearTimer !== undefined) {
       clearTimeout(clearTimer);
       clearTimer = undefined;
     }
+  };
+  const disarmClear = () => {
+    stopClearTimer();
     setClearArmed(false);
   };
-  onCleanup(disarmClear);
+  // Teardown only stops the timer: writing the signal from a cleanup is a REACTIVE_WRITE_IN_OWNED_SCOPE
+  // in Solid 2's dev build, and nothing reads `clearArmed` once the component is gone.
+  onCleanup(stopClearTimer);
 
   // Two-click inline confirm (no modal): arm on the first click, fire on the second; the timer
   // and the button's pointer-leave disarm (see `clearClick`).

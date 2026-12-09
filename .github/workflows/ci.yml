@@ -152,6 +152,16 @@ jobs:
         run: bunx playwright install --with-deps chromium
       - name: E2E tests
         run: bun run test:e2e
+      # The shipped build strips Solid's development checks, so a signal write inside an owned
+      # scope (REACTIVE_WRITE_IN_OWNED_SCOPE) is invisible above. Same specs against the build that
+      # bundles Solid's development runtime; the `solidDiagnostics` fixture in
+      # test/e2e/fixtures.ts fails any test whose console reports a Solid diagnostic.
+      - name: Build extension with Solid's development runtime (build/chrome-mv3-dev)
+        run: bun run build:dev
+      - name: E2E tests (Solid development build)
+        run: bun run test:e2e
+        env:
+          DZ_EXTENSION_DIR: build/chrome-mv3-dev
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
