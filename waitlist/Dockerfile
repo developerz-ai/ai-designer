@@ -15,7 +15,7 @@
 # pushes `designer-waitlist` to DOCR as `latest` + `sha-<short>`. The ArgoCD Image Updater
 # digest repin that workflow names (infra#870) moves the PUBLISHED app image in-cluster, never
 # this base image.
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
 WORKDIR /app
 
 # Production deps only (devDeps — vitest, biome, types — excluded).
