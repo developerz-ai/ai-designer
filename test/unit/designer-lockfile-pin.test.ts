@@ -900,23 +900,28 @@ const BUN_LOCKFILE = 'docs/design/designer/bun.lock';
  * Returns a list of violations (empty = the shipped tuple is on the verified release).
  */
 function bunZodViolations(lockfile: string): string[] {
-  const line = /^\s*"zod": (\[[^\n]*\]),?\s*$/m.exec(lockfile)?.[1];
-  if (!line) return ['missing Bun zod resolution'];
-  let tuple: unknown;
-  try {
-    tuple = JSON.parse(line);
-  } catch {
-    return ['malformed Bun zod resolution'];
-  }
-  if (!Array.isArray(tuple) || typeof tuple[0] !== 'string' || typeof tuple[3] !== 'string') {
-    return ['malformed Bun zod resolution'];
-  }
-  const resolved = tuple[0].replace(/^zod@/, '');
   const violations: string[] = [];
-  if (!/^\d+\.\d+\.\d+$/.test(resolved) || !isAtLeast(resolved, MIN_ZOD)) {
-    violations.push(`Bun zod ${resolved} < ${MIN_ZOD}`);
+  const entries = [...lockfile.matchAll(/^\s*"((?:[^"\n]+\/)?zod)":\s*(\[[^\n]*\]),?\s*$/gm)];
+  if (!entries.some((entry) => entry[1] === 'zod')) violations.push('missing Bun zod resolution');
+  for (const [, key, line] of entries) {
+    let tuple: unknown;
+    try {
+      tuple = JSON.parse(line ?? '');
+    } catch {
+      violations.push(`malformed Bun zod resolution: ${key}`);
+      continue;
+    }
+    if (!Array.isArray(tuple) || typeof tuple[0] !== 'string' || typeof tuple[3] !== 'string') {
+      violations.push(`malformed Bun zod resolution: ${key}`);
+      continue;
+    }
+    const resolved = tuple[0].replace(/^zod@/, '');
+    if (!/^\d+\.\d+\.\d+$/.test(resolved) || !isAtLeast(resolved, MIN_ZOD)) {
+      violations.push(`Bun zod ${resolved} < ${MIN_ZOD}`);
+    }
+    if (tuple[0] !== `zod@${MIN_ZOD}`) violations.push(`Bun zod identifier mismatch: ${key}`);
+    if (tuple[3] !== ZOD_INTEGRITY) violations.push('Bun zod integrity mismatch');
   }
-  if (tuple[3] !== ZOD_INTEGRITY) violations.push('Bun zod integrity mismatch');
   return violations;
 }
 
@@ -937,6 +942,15 @@ describe('designer bun.lock zod resolution', () => {
     expect(bunZodViolations(bunTuple(MIN_ZOD, ZOD_INTEGRITY.replace('4Umz', '4Umx')))).toContain(
       'Bun zod integrity mismatch',
     );
+  });
+
+  it('rejects nested stale copies even when the root resolution is valid', () => {
+    const nested = bunTuple('3.25.76', ZOD_INTEGRITY).replace('"zod":', '"consumer/zod":');
+    expect(bunZodViolations(`${fixed}\n${nested}`)).not.toEqual([]);
+  });
+
+  it('rejects a different identifier paired with the verified integrity', () => {
+    expect(bunZodViolations(bunTuple('4.6.7', ZOD_INTEGRITY))).not.toEqual([]);
   });
 
   it('rejects a missing resolution', () => {
