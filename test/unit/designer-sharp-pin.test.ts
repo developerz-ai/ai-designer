@@ -25,10 +25,10 @@ const DESIGNER = 'docs/design/designer';
 const LOCKFILE = `${DESIGNER}/pnpm-lock.yaml`;
 const MANIFEST = `${DESIGNER}/package.json`;
 
-/** The fixed encoder version. The next one up is `latest` and is deliberately not taken. */
-const SHARP_VERSION = '0.35.4';
+/** The fixed encoder version. */
+const SHARP_VERSION = '0.35.5';
 /** The native-lib archive set the fixed encoder itself pins. Never chosen independently of it. */
-const LIBVIPS_VERSION = '1.3.3';
+const LIBVIPS_VERSION = '1.3.4';
 
 /** A package reference of the encoder family, wherever it sits in the lock. */
 type EncoderRef = { name: string; version: string };
@@ -137,7 +137,7 @@ describe('the guard itself detects what it claims to', () => {
       .replaceAll(LIBVIPS_VERSION, '1.3.2');
     const violations = versionViolations(reverted);
     expect(violations.length).toBeGreaterThan(0);
-    expect(violations.join('\n')).toContain('sharp@0.35.3 is not sharp@0.35.4');
+    expect(violations.join('\n')).toContain(`sharp@0.35.3 is not sharp@${SHARP_VERSION}`);
     expect(violations.join('\n')).toContain('1.3.2 is not');
   });
 
