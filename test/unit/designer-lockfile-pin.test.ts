@@ -357,33 +357,50 @@ describe('the guard itself detects what it claims to', () => {
 });
 
 const SOURCE_MAP_VERSION = '1.2.4';
-// Registry dist.integrity: https://registry.npmjs.org/source-map-js/1.2.4
-const SOURCE_MAP_INTEGRITY =
-  'sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA==';
-const BUN_SOURCE_MAP_VERSION = '1.2.2';
-// Registry dist.integrity: https://registry.npmjs.org/source-map-js/1.2.2
-const BUN_SOURCE_MAP_INTEGRITY =
-  'sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==';
+// GHSA-68fv-2mgg-jv7q affects source-map-js >=1.0.0 <1.2.2 (osv.dev/vulnerability/GHSA-68fv-2mgg-jv7q).
+// Every resolved copy, including nested ones, must be at or above the fixed release.
+const MIN_BUN_SOURCE_MAP_VERSION = '1.2.2';
+// Verified dist.integrity values from https://registry.npmjs.org/source-map-js/<version>.
+// A new resolution needs a reviewed entry here, not just a bumped floor: pinning the bytes for each
+// accepted version keeps an arbitrary tarball from passing on a convincing version string.
+const BUN_SOURCE_MAP_INTEGRITIES: Record<string, string> = {
+  // https://registry.npmjs.org/source-map-js/1.2.2
+  '1.2.2':
+    'sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==',
+  // https://registry.npmjs.org/source-map-js/1.2.4
+  '1.2.4':
+    'sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA==',
+  // https://registry.npmjs.org/source-map-js/1.3.0
+  '1.3.0':
+    'sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==',
+};
+// Shared integrity for the pnpm fixtures below and the inline Bun fixtures in this suite.
+const SOURCE_MAP_INTEGRITY = BUN_SOURCE_MAP_INTEGRITIES[SOURCE_MAP_VERSION]!;
 
-function bunSourceMapViolations(
-  lockfile: string,
-  version = SOURCE_MAP_VERSION,
-  integrity = SOURCE_MAP_INTEGRITY,
-): string[] {
+function bunSourceMapViolations(lockfile: string): string[] {
   // Only resolution tuples, not consumers' compatible dependency ranges. Include nested copies.
   const entries = [...lockfile.matchAll(/^\s*"(?:[^"\n]+\/)?source-map-js": \[(.+)\],?\s*$/gm)];
   if (entries.length === 0) return ['missing Bun source-map-js resolution'];
-  return entries.flatMap((entry) => {
+  const violations: string[] = [];
+  let rootResolution = false;
+  for (const entry of entries) {
     const tuple = JSON.parse(`[${entry[1]}]`) as unknown[];
-    const violations: string[] = [];
-    if (tuple[0] !== `source-map-js@${version}`) {
-      violations.push('Bun source-map-js version mismatch');
+    const resolved = typeof tuple[0] === 'string' ? tuple[0].replace(/^source-map-js@/, '') : '';
+    const integrity = tuple[3];
+    if (/^\s*"source-map-js":/.test(entry[0])) rootResolution = true;
+    if (!/^\d+\.\d+\.\d+$/.test(resolved) || !isAtLeast(resolved, MIN_BUN_SOURCE_MAP_VERSION)) {
+      violations.push(`Bun source-map-js ${resolved} < ${MIN_BUN_SOURCE_MAP_VERSION}`);
+      continue;
     }
-    if (tuple[3] !== integrity) {
+    const expected = BUN_SOURCE_MAP_INTEGRITIES[resolved];
+    if (expected === undefined) {
+      violations.push(`Bun source-map-js ${resolved}: no verified registry integrity`);
+    } else if (integrity !== expected) {
       violations.push('Bun source-map-js integrity mismatch');
     }
-    return violations;
-  });
+  }
+  if (!rootResolution) violations.push('missing root Bun source-map-js resolution');
+  return violations;
 }
 
 function pnpmSourceMapViolations(lockfile: string): string[] {
@@ -653,10 +670,22 @@ describe('source-map-js resolutions pin the version and registry integrity', () 
   ].join('\n');
 
   it('guards both shipped lockfiles', () => {
-    expect(
-      bunSourceMapViolations(read('bun.lock'), BUN_SOURCE_MAP_VERSION, BUN_SOURCE_MAP_INTEGRITY),
-    ).toEqual([]);
+    expect(bunSourceMapViolations(read('bun.lock'))).toEqual([]);
     expect(pnpmSourceMapViolations(read(LOCKFILE))).toEqual([]);
+  });
+
+  it('accepts a verified nested resolution required by a newer consumer range', () => {
+    // PR #355: postcss@8.5.35 declares source-map-js ^1.3.0, so the nested designer lockfile
+    // resolves 1.3.0 while the root stays on the advisory-fixed 1.2.2. Both integrities are the
+    // published registry values for their exact versions.
+    const nested = `    "postcss/source-map-js": ["source-map-js@1.3.0", "", {}, "${BUN_SOURCE_MAP_INTEGRITIES['1.3.0']}"],`;
+    const consumer =
+      '    "postcss": ["postcss@8.5.35", "", { "dependencies": { "source-map-js": "^1.3.0" } }, "sha512-postcss"],';
+    expect(bunSourceMapViolations(`${consumer}\n${bun}\n${nested}`)).toEqual([]);
+    // A newer-but-unverified resolution is not silently trusted.
+    expect(bunSourceMapViolations(`${bun}\n${nested.replaceAll('1.3.0', '1.4.0')}`)).toContain(
+      'Bun source-map-js 1.4.0: no verified registry integrity',
+    );
   });
 
   it('accepts fixed fixtures and ignores Bun dependency ranges', () => {
@@ -667,14 +696,16 @@ describe('source-map-js resolutions pin the version and registry integrity', () 
     expect(bunSourceMapViolations(consumer)).toEqual(['missing Bun source-map-js resolution']);
   });
 
-  it('rejects old resolutions, including nested Bun copies', () => {
-    expect(bunSourceMapViolations(bun.replace('1.2.4', '1.2.1'))).toEqual([
-      'Bun source-map-js version mismatch',
-    ]);
+  it('rejects affected and unverified resolutions, including nested Bun copies', () => {
+    expect(bunSourceMapViolations(bun.replace('1.2.4', '1.2.1'))).toContain(
+      'Bun source-map-js 1.2.1 < 1.2.2',
+    );
     const nested = bun
       .replace('"source-map-js":', '"consumer/source-map-js":')
       .replace('1.2.4', '1.2.1');
-    expect(bunSourceMapViolations(`${bun}\n${nested}`)).toHaveLength(1);
+    const nestedViolations = bunSourceMapViolations(`${bun}\n${nested}`);
+    expect(nestedViolations).toHaveLength(1);
+    expect(nestedViolations[0]).toContain('1.2.1 < 1.2.2');
     expect(
       pnpmSourceMapViolations(pnpm.replaceAll('source-map-js@1.2.4', 'source-map-js@1.2.1')),
     ).toEqual([
@@ -690,7 +721,7 @@ describe('source-map-js resolutions pin the version and registry integrity', () 
   });
 
   it('rejects absent entries and missing integrity', () => {
-    expect(bunSourceMapViolations('')).toHaveLength(1);
+    expect(bunSourceMapViolations('')).toEqual(['missing Bun source-map-js resolution']);
     expect(pnpmSourceMapViolations('')).toHaveLength(3);
     for (const line of [
       '  source-map-js@1.2.4:',
@@ -716,6 +747,18 @@ describe('source-map-js resolutions pin the version and registry integrity', () 
     expect(pnpmSourceMapViolations(pnpm.replace('sha512-J7Z', 'sha512-X7Z'))).toEqual([
       'source-map-js integrity mismatch',
     ]);
+  });
+
+  it('rejects a corrupt integrity on a nested 1.3.0 resolution', () => {
+    const nested = `    "postcss/source-map-js": ["source-map-js@1.3.0", "", {}, "${BUN_SOURCE_MAP_INTEGRITIES['1.3.0']}"],`;
+    expect(
+      bunSourceMapViolations(`${bun}\n${nested.replace('sha512-pdUV', 'sha512-XdUV')}`),
+    ).toEqual(['Bun source-map-js integrity mismatch']);
+  });
+
+  it('rejects a lockfile that dropped the root resolution but kept a nested copy', () => {
+    const nested = `    "postcss/source-map-js": ["source-map-js@1.3.0", "", {}, "${BUN_SOURCE_MAP_INTEGRITIES['1.3.0']}"],`;
+    expect(bunSourceMapViolations(nested)).toContain('missing root Bun source-map-js resolution');
   });
 });
 
