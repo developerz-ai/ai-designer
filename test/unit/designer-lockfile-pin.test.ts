@@ -901,14 +901,23 @@ const BUN_LOCKFILE = 'docs/design/designer/bun.lock';
  */
 function bunZodViolations(lockfile: string): string[] {
   const violations: string[] = [];
-  const entries = [...lockfile.matchAll(/^\s*"((?:[^"\n]+\/)?zod)":\s*(\[[^\n]*\]),?\s*$/gm)];
+  const entries = [...lockfile.matchAll(/^\s*"([^"\n]+)":\s*(\[[^\n]*\]),?\s*$/gm)];
   if (!entries.some((entry) => entry[1] === 'zod')) violations.push('missing Bun zod resolution');
   for (const [, key, line] of entries) {
+    const zodKey = key === 'zod' || key?.endsWith('/zod');
     let tuple: unknown;
     try {
       tuple = JSON.parse(line ?? '');
     } catch {
-      violations.push(`malformed Bun zod resolution: ${key}`);
+      if (zodKey || /^\[\s*"zod@/.test(line ?? '')) {
+        violations.push(`malformed Bun zod resolution: ${key}`);
+      }
+      continue;
+    }
+    if (
+      !zodKey &&
+      !(Array.isArray(tuple) && typeof tuple[0] === 'string' && tuple[0].startsWith('zod@'))
+    ) {
       continue;
     }
     if (!Array.isArray(tuple) || typeof tuple[0] !== 'string' || typeof tuple[3] !== 'string') {
@@ -947,6 +956,11 @@ describe('designer bun.lock zod resolution', () => {
   it('rejects nested stale copies even when the root resolution is valid', () => {
     const nested = bunTuple('3.25.76', ZOD_INTEGRITY).replace('"zod":', '"consumer/zod":');
     expect(bunZodViolations(`${fixed}\n${nested}`)).not.toEqual([]);
+  });
+
+  it('rejects an aliased stale resolution even when the root is valid', () => {
+    const alias = bunTuple('3.25.76', ZOD_INTEGRITY).replace('"zod":', '"zod-legacy":');
+    expect(bunZodViolations(`${fixed}\n${alias}`)).toContain('Bun zod 3.25.76 < 4.6.6');
   });
 
   it('rejects a different identifier paired with the verified integrity', () => {
