@@ -443,10 +443,10 @@ function pnpmSourceMapViolations(lockfile: string): string[] {
 }
 
 const SDK = '@modelcontextprotocol/sdk';
-const SDK_VERSION = '1.31.0';
-// Verified dist.integrity: https://registry.npmjs.org/@modelcontextprotocol%2fsdk/1.31.0
+const SDK_VERSION = '1.32.0';
+// Verified dist.integrity: https://registry.npmjs.org/@modelcontextprotocol%2fsdk/1.32.0
 const SDK_INTEGRITY =
-  'sha512-UvTMgnNlnIBO/22ob2RcVGDlcvOslQs8T59+FTGdA0L27a39fdGF/EDETNtDVK4DZGpwomlsYpRdA8UXcVL/pw==';
+  'sha512-8BviX/hK4Gd2eL1KdTwm0gfl4d3wdoErW0Jd00h6nomUAtk6IJk5vwQJc6kfWtJTzN5OEV/lgIiJKI8fiDGAlA==';
 const SDK_PEER = `${SDK_VERSION}(zod@4.6.6)`;
 const SDK_OVERRIDE = `  '${SDK}': ${SDK_VERSION}`;
 const SDK_PACKAGE = `  '${SDK}@${SDK_VERSION}':`;
@@ -457,6 +457,14 @@ function sdkViolations(manifest: string, lockfile: string): string[] {
   const violations: string[] = [];
   const pkg = JSON.parse(manifest);
   if (pkg.pnpm?.overrides?.[SDK] !== SDK_VERSION) violations.push('manifest override');
+  if (pkg.dependencies?.[SDK] !== SDK_VERSION) violations.push('manifest dependency');
+  if (
+    !lockfile.includes(
+      `      '${SDK}':\n        specifier: ${SDK_VERSION}\n        version: ${SDK_PEER}\n`,
+    )
+  ) {
+    violations.push('importer dependency');
+  }
   let section = '';
   let entry = '';
   const found = new Set<string>();
@@ -473,6 +481,7 @@ function sdkViolations(manifest: string, lockfile: string): string[] {
     }
     if (!line.includes(SDK)) continue;
     if (section === 'overrides' && line === SDK_OVERRIDE) found.add('lock override');
+    else if (section === 'importers' && line === `      '${SDK}':`) continue;
     else if (section === 'packages' && line === SDK_PACKAGE) found.add('package');
     else if (section === 'snapshots' && line === SDK_SNAPSHOT) found.add('snapshot');
     else if (section === 'snapshots' && line === SDK_EDGE) {
@@ -763,10 +772,19 @@ describe('source-map-js resolutions pin the version and registry integrity', () 
 });
 
 describe('the designer pins every SDK resolution to the verified registry package', () => {
-  const manifest = JSON.stringify({ pnpm: { overrides: { [SDK]: SDK_VERSION } } });
+  const manifest = JSON.stringify({
+    pnpm: { overrides: { [SDK]: SDK_VERSION } },
+    dependencies: { [SDK]: SDK_VERSION },
+  });
   const fixture = [
     'overrides:',
     SDK_OVERRIDE,
+    'importers:',
+    '  .:',
+    '    dependencies:',
+    `      '${SDK}':`,
+    `        specifier: ${SDK_VERSION}`,
+    `        version: ${SDK_PEER}`,
     'packages:',
     SDK_PACKAGE,
     `    resolution: {integrity: ${SDK_INTEGRITY}}`,
@@ -803,12 +821,12 @@ describe('the designer pins every SDK resolution to the verified registry packag
   });
 
   it('rejects corrupt or missing integrity and an empty lockfile', () => {
-    for (const integrity of [SDK_INTEGRITY.replace('UvTM', 'XvTM'), '']) {
+    for (const integrity of [SDK_INTEGRITY.replace('8Bvi', 'XBvi'), '']) {
       expect(sdkViolations(manifest, fixture.replace(SDK_INTEGRITY, integrity))).toContain(
         'missing SDK integrity',
       );
     }
-    expect(sdkViolations(manifest, '')).toHaveLength(5);
+    expect(sdkViolations(manifest, '')).toHaveLength(6);
   });
 
   it('requires the SDK edge to belong to shadcn', () => {
