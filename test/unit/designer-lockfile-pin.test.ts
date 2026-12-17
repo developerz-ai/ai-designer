@@ -901,19 +901,26 @@ const BUN_LOCKFILE = 'docs/design/designer/bun.lock';
  */
 function bunZodViolations(lockfile: string): string[] {
   const violations: string[] = [];
-  const entries = [...lockfile.matchAll(/^\s*"([^"\n]+)":\s*(\[[^\n]*\]),?\s*$/gm)];
-  if (!entries.some((entry) => entry[1] === 'zod')) violations.push('missing Bun zod resolution');
-  for (const [, key, line] of entries) {
+  // Preserve quoted strings while removing JSONC comments and trailing commas.
+  const json = lockfile
+    .replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (token) =>
+      token.startsWith('"') ? token : ' ',
+    )
+    .replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g, (token) => (token === ',' ? '' : token));
+  let parsed: { packages?: unknown };
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return ['malformed Bun lockfile'];
+  }
+  const packages: unknown = parsed?.packages;
+  if (!packages || typeof packages !== 'object' || Array.isArray(packages)) {
+    return ['missing Bun packages'];
+  }
+  const entries = Object.entries(packages);
+  if (!Object.hasOwn(packages, 'zod')) violations.push('missing Bun zod resolution');
+  for (const [key, tuple] of entries) {
     const zodKey = key === 'zod' || key?.endsWith('/zod');
-    let tuple: unknown;
-    try {
-      tuple = JSON.parse(line ?? '');
-    } catch {
-      if (zodKey || /^\[\s*"zod@/.test(line ?? '')) {
-        violations.push(`malformed Bun zod resolution: ${key}`);
-      }
-      continue;
-    }
     if (
       !zodKey &&
       !(Array.isArray(tuple) && typeof tuple[0] === 'string' && tuple[0].startsWith('zod@'))
@@ -937,6 +944,7 @@ function bunZodViolations(lockfile: string): string[] {
 describe('designer bun.lock zod resolution', () => {
   const bunTuple = (version: string, integrity: string) =>
     `    "zod": ["zod@${version}", "", {}, "${integrity}"],`;
+  const lock = (entries: string) => `{ "packages": { ${entries} } }`;
   const fixed = bunTuple(MIN_ZOD, ZOD_INTEGRITY);
 
   it('resolves zod to the verified release with its registry integrity', () => {
@@ -944,33 +952,45 @@ describe('designer bun.lock zod resolution', () => {
   });
 
   it('rejects a stale resolution and a mistyped integrity', () => {
-    expect(bunZodViolations(fixed)).toEqual([]);
-    expect(bunZodViolations(bunTuple('3.25.76', ZOD_INTEGRITY))).toContain(
+    expect(bunZodViolations(lock(fixed))).toEqual([]);
+    expect(bunZodViolations(lock(bunTuple('3.25.76', ZOD_INTEGRITY)))).toContain(
       'Bun zod 3.25.76 < 4.6.6',
     );
-    expect(bunZodViolations(bunTuple(MIN_ZOD, ZOD_INTEGRITY.replace('4Umz', '4Umx')))).toContain(
-      'Bun zod integrity mismatch',
-    );
+    expect(
+      bunZodViolations(lock(bunTuple(MIN_ZOD, ZOD_INTEGRITY.replace('4Umz', '4Umx')))),
+    ).toContain('Bun zod integrity mismatch');
   });
 
   it('rejects nested stale copies even when the root resolution is valid', () => {
     const nested = bunTuple('3.25.76', ZOD_INTEGRITY).replace('"zod":', '"consumer/zod":');
-    expect(bunZodViolations(`${fixed}\n${nested}`)).not.toEqual([]);
+    expect(bunZodViolations(lock(`${fixed}\n${nested}`))).not.toEqual([]);
   });
 
   it('rejects an aliased stale resolution even when the root is valid', () => {
     const alias = bunTuple('3.25.76', ZOD_INTEGRITY).replace('"zod":', '"zod-legacy":');
-    expect(bunZodViolations(`${fixed}\n${alias}`)).toContain('Bun zod 3.25.76 < 4.6.6');
+    expect(bunZodViolations(lock(`${fixed}\n${alias}`))).toContain('Bun zod 3.25.76 < 4.6.6');
+  });
+
+  it('rejects a multiline aliased stale resolution in a JSONC lockfile', () => {
+    const alias = `"zod-legacy": [\n "zod@3.25.76",\n "", {}, "${ZOD_INTEGRITY}"\n],`;
+    expect(
+      bunZodViolations(`{/* comment */ "packages": {\n${fixed}\n// alias\n${alias}\n}}`),
+    ).toContain('Bun zod 3.25.76 < 4.6.6');
+  });
+
+  it('rejects malformed JSONC and a missing packages object', () => {
+    expect(bunZodViolations('{')).toContain('malformed Bun lockfile');
+    expect(bunZodViolations('{}')).toContain('missing Bun packages');
   });
 
   it('rejects a different identifier paired with the verified integrity', () => {
-    expect(bunZodViolations(bunTuple('4.6.7', ZOD_INTEGRITY))).not.toEqual([]);
+    expect(bunZodViolations(lock(bunTuple('4.6.7', ZOD_INTEGRITY)))).not.toEqual([]);
   });
 
   it('rejects a missing resolution', () => {
-    expect(bunZodViolations('    "other": ["other@1.0.0", "", {}, "sha512-other"],')).toContain(
-      'missing Bun zod resolution',
-    );
+    expect(
+      bunZodViolations(lock('    "other": ["other@1.0.0", "", {}, "sha512-other"],')),
+    ).toContain('missing Bun zod resolution');
   });
 });
 
