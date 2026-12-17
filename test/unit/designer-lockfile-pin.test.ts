@@ -892,6 +892,60 @@ describe('designer body-parser resolution and registry subtree', () => {
   });
 });
 
+const BUN_LOCKFILE = 'docs/design/designer/bun.lock';
+
+/**
+ * The pnpm guard above cannot see the Bun lockfile: two package managers, two resolutions, and
+ * PR #355 fixed only one. Read the Bun resolution tuple directly so a stale copy fails CI.
+ * Returns a list of violations (empty = the shipped tuple is on the verified release).
+ */
+function bunZodViolations(lockfile: string): string[] {
+  const line = /^\s*"zod": (\[[^\n]*\]),?\s*$/m.exec(lockfile)?.[1];
+  if (!line) return ['missing Bun zod resolution'];
+  let tuple: unknown;
+  try {
+    tuple = JSON.parse(line);
+  } catch {
+    return ['malformed Bun zod resolution'];
+  }
+  if (!Array.isArray(tuple) || typeof tuple[0] !== 'string' || typeof tuple[3] !== 'string') {
+    return ['malformed Bun zod resolution'];
+  }
+  const resolved = tuple[0].replace(/^zod@/, '');
+  const violations: string[] = [];
+  if (!/^\d+\.\d+\.\d+$/.test(resolved) || !isAtLeast(resolved, MIN_ZOD)) {
+    violations.push(`Bun zod ${resolved} < ${MIN_ZOD}`);
+  }
+  if (tuple[3] !== ZOD_INTEGRITY) violations.push('Bun zod integrity mismatch');
+  return violations;
+}
+
+describe('designer bun.lock zod resolution', () => {
+  const bunTuple = (version: string, integrity: string) =>
+    `    "zod": ["zod@${version}", "", {}, "${integrity}"],`;
+  const fixed = bunTuple(MIN_ZOD, ZOD_INTEGRITY);
+
+  it('resolves zod to the verified release with its registry integrity', () => {
+    expect(bunZodViolations(read(BUN_LOCKFILE))).toEqual([]);
+  });
+
+  it('rejects a stale resolution and a mistyped integrity', () => {
+    expect(bunZodViolations(fixed)).toEqual([]);
+    expect(bunZodViolations(bunTuple('3.25.76', ZOD_INTEGRITY))).toContain(
+      'Bun zod 3.25.76 < 4.6.6',
+    );
+    expect(bunZodViolations(bunTuple(MIN_ZOD, ZOD_INTEGRITY.replace('4Umz', '4Umx')))).toContain(
+      'Bun zod integrity mismatch',
+    );
+  });
+
+  it('rejects a missing resolution', () => {
+    expect(bunZodViolations('    "other": ["other@1.0.0", "", {}, "sha512-other"],')).toContain(
+      'missing Bun zod resolution',
+    );
+  });
+});
+
 describe('designer zod resolution floor', () => {
   it('holds every resolved reference and the registry integrity', () => {
     expect(zodFloorViolations(read(LOCKFILE))).toEqual([]);
