@@ -1072,8 +1072,8 @@ const CROSS_SPAWN_VERSION = '7.1.1';
 // Registry dist.integrity: https://registry.npmjs.org/cross-spawn/7.1.1
 const CROSS_SPAWN_INTEGRITY =
   'sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==';
-const CROSS_SPAWN_KEY = /^ {2}(['"]?)cross-spawn@(\d+\.\d+\.\d+)\1:/;
-const CROSS_SPAWN_DEP = /^ {6}(['"]?)cross-spawn\1: (['"]?)(\d+\.\d+\.\d+)\2\s*$/;
+const CROSS_SPAWN_KEY = /^ {2}(['"]?)cross-spawn@(\d+\.\d+\.\d+)\1\s*:/;
+const CROSS_SPAWN_DEP = /^ {6}(['"]?)cross-spawn\1\s*:\s+(['"]?)(\d+\.\d+\.\d+)\2\s*(?:#.*)?$/;
 
 /**
  * Every reason the pinned resolution is not held. Empty = the package and snapshot entries exist
@@ -1157,6 +1157,23 @@ describe('designer cross-spawn resolution pins the verified version and integrit
       .concat(`\n  other@1.0.0:\n    dependencies:\n      cross-spawn: ${quote}7.1.0${quote}`);
     expect(crossSpawnViolations(mixed)).toContain('stale key: packages: 7.1.0');
     expect(crossSpawnViolations(mixed)).toContain('stale key: snapshots: 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale dependency ref: 7.1.0');
+  });
+
+  it('rejects mixed versions with spaces before colons', () => {
+    const mixed = fixed
+      .replace('snapshots:', '  cross-spawn@7.1.0 : {}\nsnapshots:')
+      .replace('  execa@9.6.1:', '  cross-spawn@7.1.0 : {}\n  execa@9.6.1:')
+      .concat('\n  other@1.0.0:\n    dependencies:\n      cross-spawn : 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale key: packages: 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale key: snapshots: 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale dependency ref: 7.1.0');
+  });
+
+  it('rejects a commented stale dependency alongside a pinned edge', () => {
+    const mixed = fixed.concat(
+      "\n  other@1.0.0:\n    dependencies:\n      cross-spawn: '7.1.0' # legacy",
+    );
     expect(crossSpawnViolations(mixed)).toContain('stale dependency ref: 7.1.0');
   });
 
