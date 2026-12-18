@@ -1072,8 +1072,8 @@ const CROSS_SPAWN_VERSION = '7.1.1';
 // Registry dist.integrity: https://registry.npmjs.org/cross-spawn/7.1.1
 const CROSS_SPAWN_INTEGRITY =
   'sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==';
-const CROSS_SPAWN_KEY = /^ {2}cross-spawn@(\d+\.\d+\.\d+):/;
-const CROSS_SPAWN_DEP = /^ {6}cross-spawn: (\d+\.\d+\.\d+)\s*$/;
+const CROSS_SPAWN_KEY = /^ {2}(['"]?)cross-spawn@(\d+\.\d+\.\d+)\1:/;
+const CROSS_SPAWN_DEP = /^ {6}(['"]?)cross-spawn\1: (['"]?)(\d+\.\d+\.\d+)\2\s*$/;
 
 /**
  * Every reason the pinned resolution is not held. Empty = the package and snapshot entries exist
@@ -1094,13 +1094,13 @@ function crossSpawnViolations(lockfile: string): string[] {
       inPackage = false;
     }
     if (header) block = header;
-    const key = CROSS_SPAWN_KEY.exec(line)?.[1];
+    const key = CROSS_SPAWN_KEY.exec(line)?.[2];
     if (key) {
       keys.push(`${block}: ${key}`);
       if (block === 'packages') inPackage = true;
     }
     if (inPackage) integrity = INTEGRITY_LINE.exec(line)?.[1] ?? integrity;
-    const dep = CROSS_SPAWN_DEP.exec(line)?.[1];
+    const dep = CROSS_SPAWN_DEP.exec(line)?.[3];
     if (dep) deps.push(dep);
   }
   if (keys.length === 0) throw new Error(`no cross-spawn resolution in ${LOCKFILE}`);
@@ -1148,6 +1148,16 @@ describe('designer cross-spawn resolution pins the verified version and integrit
     const stale = fixed.replaceAll(CROSS_SPAWN_VERSION, old);
     expect(stale).not.toBe(fixed);
     expect(crossSpawnViolations(stale)).not.toEqual([]);
+  });
+
+  it.each(["'", '"'])('rejects mixed versions with %s quoted keys and refs', (quote) => {
+    const mixed = fixed
+      .replace('snapshots:', `  ${quote}cross-spawn@7.1.0${quote}: {}\nsnapshots:`)
+      .replace('  execa@9.6.1:', `  ${quote}cross-spawn@7.1.0${quote}: {}\n  execa@9.6.1:`)
+      .concat(`\n  other@1.0.0:\n    dependencies:\n      cross-spawn: ${quote}7.1.0${quote}`);
+    expect(crossSpawnViolations(mixed)).toContain('stale key: packages: 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale key: snapshots: 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale dependency ref: 7.1.0');
   });
 
   it('rejects a corrupted integrity even with the right version', () => {
