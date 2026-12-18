@@ -1064,3 +1064,147 @@ describe('designer zod resolution floor', () => {
     }
   });
 });
+
+// A transitive resolution: no manifest specifier names it, so the lockfile and this guard are the
+// only record of the pin. Pin the sha512 alongside the version so a hand-edited hash cannot pass
+// `pnpm install --frozen-lockfile` with EINTEGRITY while the version guard stays green.
+const CROSS_SPAWN_VERSION = '7.1.1';
+// Registry dist.integrity: https://registry.npmjs.org/cross-spawn/7.1.1
+const CROSS_SPAWN_INTEGRITY =
+  'sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==';
+const CROSS_SPAWN_KEY = /^ {2}(['"]?)cross-spawn@(\d+\.\d+\.\d+)\1\s*:/;
+const CROSS_SPAWN_DEP = /^ {6}(['"]?)cross-spawn\1\s*:\s+(['"]?)(\d+\.\d+\.\d+)\2\s*(?:#.*)?$/;
+
+/**
+ * Every reason the pinned resolution is not held. Empty = the package and snapshot entries exist
+ * at the pinned version, the package carries the verified integrity, and no stale reference is
+ * left anywhere in the file. Throws if no resolution exists so a renamed or relocated lockfile
+ * cannot make the guard vacuously pass.
+ */
+function crossSpawnViolations(lockfile: string): string[] {
+  const violations: string[] = [];
+  const keys: string[] = [];
+  const deps: string[] = [];
+  let block = '';
+  let integrity: string | undefined;
+  let inPackage = false;
+  for (const line of lockfile.split('\n')) {
+    const header = TOP_LEVEL_BLOCK.exec(line)?.[1];
+    if (header || /^ {2}\S/.test(line)) {
+      inPackage = false;
+    }
+    if (header) block = header;
+    const key = CROSS_SPAWN_KEY.exec(line)?.[2];
+    if (key) {
+      keys.push(`${block}: ${key}`);
+      if (block === 'packages') inPackage = true;
+    }
+    if (inPackage) integrity = INTEGRITY_LINE.exec(line)?.[1] ?? integrity;
+    const dep = CROSS_SPAWN_DEP.exec(line)?.[3];
+    if (dep) deps.push(dep);
+  }
+  if (keys.length === 0) throw new Error(`no cross-spawn resolution in ${LOCKFILE}`);
+  for (const entry of keys) {
+    if (!entry.endsWith(CROSS_SPAWN_VERSION)) violations.push(`stale key: ${entry}`);
+  }
+  for (const dep of deps) {
+    if (dep !== CROSS_SPAWN_VERSION) violations.push(`stale dependency ref: ${dep}`);
+  }
+  for (const section of ['packages', 'snapshots']) {
+    if (!keys.includes(`${section}: ${CROSS_SPAWN_VERSION}`)) {
+      violations.push(`no cross-spawn ${section} entry`);
+    }
+  }
+  if (deps.length === 0) violations.push('no cross-spawn dependency ref');
+  if (!integrity) {
+    violations.push(`missing integrity for cross-spawn@${CROSS_SPAWN_VERSION}`);
+  } else if (integrity !== CROSS_SPAWN_INTEGRITY) {
+    violations.push(`incorrect integrity for cross-spawn@${CROSS_SPAWN_VERSION}`);
+  }
+  return violations;
+}
+
+describe('designer cross-spawn resolution pins the verified version and integrity', () => {
+  it('holds every resolution and dependency ref', () => {
+    expect(crossSpawnViolations(read(LOCKFILE))).toEqual([]);
+  });
+
+  const fixed = [
+    'packages:',
+    `  cross-spawn@${CROSS_SPAWN_VERSION}:`,
+    `    resolution: {integrity: ${CROSS_SPAWN_INTEGRITY}}`,
+    'snapshots:',
+    `  cross-spawn@${CROSS_SPAWN_VERSION}: {}`,
+    '  execa@9.6.1:',
+    '    dependencies:',
+    `      cross-spawn: ${CROSS_SPAWN_VERSION}`,
+  ].join('\n');
+
+  it('accepts the pinned fixture', () => {
+    expect(crossSpawnViolations(fixed)).toEqual([]);
+  });
+
+  it.each(['7.1.0', '7.2.0'])('rejects a lockfile resolved to %s', (old) => {
+    const stale = fixed.replaceAll(CROSS_SPAWN_VERSION, old);
+    expect(stale).not.toBe(fixed);
+    expect(crossSpawnViolations(stale)).not.toEqual([]);
+  });
+
+  it.each(["'", '"'])('rejects mixed versions with %s quoted keys and refs', (quote) => {
+    const mixed = fixed
+      .replace('snapshots:', `  ${quote}cross-spawn@7.1.0${quote}: {}\nsnapshots:`)
+      .replace('  execa@9.6.1:', `  ${quote}cross-spawn@7.1.0${quote}: {}\n  execa@9.6.1:`)
+      .concat(`\n  other@1.0.0:\n    dependencies:\n      cross-spawn: ${quote}7.1.0${quote}`);
+    expect(crossSpawnViolations(mixed)).toContain('stale key: packages: 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale key: snapshots: 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale dependency ref: 7.1.0');
+  });
+
+  it('rejects mixed versions with spaces before colons', () => {
+    const mixed = fixed
+      .replace('snapshots:', '  cross-spawn@7.1.0 : {}\nsnapshots:')
+      .replace('  execa@9.6.1:', '  cross-spawn@7.1.0 : {}\n  execa@9.6.1:')
+      .concat('\n  other@1.0.0:\n    dependencies:\n      cross-spawn : 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale key: packages: 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale key: snapshots: 7.1.0');
+    expect(crossSpawnViolations(mixed)).toContain('stale dependency ref: 7.1.0');
+  });
+
+  it('rejects a commented stale dependency alongside a pinned edge', () => {
+    const mixed = fixed.concat(
+      "\n  other@1.0.0:\n    dependencies:\n      cross-spawn: '7.1.0' # legacy",
+    );
+    expect(crossSpawnViolations(mixed)).toContain('stale dependency ref: 7.1.0');
+  });
+
+  it('rejects a corrupted integrity even with the right version', () => {
+    const corrupt = fixed.replace(
+      CROSS_SPAWN_INTEGRITY,
+      `${CROSS_SPAWN_INTEGRITY.slice(0, -3)}x==`,
+    );
+    expect(corrupt).not.toBe(fixed);
+    expect(crossSpawnViolations(corrupt)).toContain(
+      `incorrect integrity for cross-spawn@${CROSS_SPAWN_VERSION}`,
+    );
+  });
+
+  it.each([
+    [`  cross-spawn@${CROSS_SPAWN_VERSION}:`, 'no cross-spawn packages entry'],
+    [`  cross-spawn@${CROSS_SPAWN_VERSION}: {}`, 'no cross-spawn snapshots entry'],
+    [`      cross-spawn: ${CROSS_SPAWN_VERSION}`, 'no cross-spawn dependency ref'],
+  ])('rejects a missing fixture line %s', (line, violation) => {
+    const lines = fixed.split('\n');
+    const index = lines.indexOf(line);
+    expect(index).toBeGreaterThanOrEqual(0);
+    lines.splice(index, 1);
+    expect(crossSpawnViolations(lines.join('\n'))).toContain(violation);
+  });
+
+  it('rejects a missing resolution', () => {
+    const without = fixed.replace(`    resolution: {integrity: ${CROSS_SPAWN_INTEGRITY}}\n`, '');
+    expect(without).not.toBe(fixed);
+    expect(crossSpawnViolations(without)).toContain(
+      `missing integrity for cross-spawn@${CROSS_SPAWN_VERSION}`,
+    );
+  });
+});
