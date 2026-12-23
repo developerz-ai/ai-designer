@@ -11,7 +11,8 @@ import { RESOURCE_OF } from '@/agent/tools/resources';
 // `DZ_EXTENSION_DIR=build/chrome-mv3-dev` (after `bun run build:dev`) runs the suite against the
 // build that bundles Solid's development runtime; see the `solidDiagnostics` fixture below.
 const extensionDir = process.env.DZ_EXTENSION_DIR ?? 'build/chrome-mv3';
-const pathToExtension = path.resolve(process.cwd(), extensionDir);
+/** The build under test. A spec that reads build files must read these, not a fixed directory. */
+export const pathToExtension = path.resolve(process.cwd(), extensionDir);
 const solidDevBuild = path.basename(pathToExtension).endsWith('-dev');
 
 /**

@@ -1,17 +1,17 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { expect, test } from './fixtures';
+import { expect, pathToExtension, test } from './fixtures';
 
 function emittedSidePanelPath(): string {
-  const buildDir = realpathSync('build/chrome-mv3');
+  const buildDir = realpathSync(pathToExtension);
   const manifest = z
     .object({ side_panel: z.object({ default_path: z.string().trim().min(1) }) })
     .parse(JSON.parse(readFileSync(path.join(buildDir, 'manifest.json'), 'utf8')));
   const panelPath = manifest.side_panel.default_path;
   const target = realpathSync(path.resolve(buildDir, panelPath));
   const relativeTarget = path.relative(buildDir, target);
-  expect(relativeTarget, 'side-panel target must stay within build/chrome-mv3').not.toBe('');
+  expect(relativeTarget, 'side-panel target must stay within the build').not.toBe('');
   expect(relativeTarget.startsWith(`..${path.sep}`) || relativeTarget === '..').toBe(false);
   expect(path.isAbsolute(relativeTarget)).toBe(false);
   expect(statSync(target).isFile(), `side-panel target must be a file: ${panelPath}`).toBe(true);
@@ -20,7 +20,7 @@ function emittedSidePanelPath(): string {
   return panelPath;
 }
 
-// E2E smoke — loads the built extension (build/chrome-mv3) and asserts the side
+// E2E smoke — loads the built extension and asserts the side
 // panel mounts. MV3 side panels can't be opened via a Playwright toolbar gesture,
 // so navigate a tab directly to the panel's extension-origin page and assert the
 // Chat surface renders. Read the emitted manifest rather than assuming WXT
