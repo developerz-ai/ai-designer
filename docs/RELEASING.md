@@ -54,7 +54,7 @@ Dev builds (`bun run dev`) skip minification for fast HMR.
 
 ## CI gate
 
-`.github/workflows/ci.yml` is the source of truth. It defines six jobs, and this is the whole gate:
+`.github/workflows/ci.yml` is the source of truth. This is the whole gate:
 
 | Job | Runs | Needs |
 |--|--|--|
@@ -62,15 +62,12 @@ Dev builds (`bun run dev`) skip minification for fast HMR.
 | `Typecheck` | `bun run postinstall` → `bun run typecheck` | — |
 | `Test (unit + integration)` | `bun run test` — ONE job, one vitest pool over unit + integration | — |
 | `Build extension` | `bun run release`, then the emitted image-worker check; uploads `extension-zip` | `Lint`, `Typecheck` |
-| `Test (e2e)` | `bun run build` → Playwright Chromium → `bun run test:e2e`, then `bun run build:dev` and the same specs on Solid's development build (`DZ_EXTENSION_DIR=build/chrome-mv3-dev`) | `Lint`, `Typecheck` |
+| `Test (e2e)` | `bun run build` → Playwright Chromium → `bun run test:e2e` | — |
+| `Test (e2e, dev build)` | `bun run build:dev` → the same specs on Solid's development build (`DZ_EXTENSION_DIR=build/chrome-mv3-dev`) | — |
 | `actionlint` | downloads actionlint 1.7.12, lints the workflows | — |
 
-This section used to name the unit suite and the integration suite as separate CI jobs, all of them
-parallel except `build`. That was wrong on both counts. The two were merged into the single
-`Test (unit + integration)` job — one `vitest run` shares a worker pool across the whole suite where
-two invocations each paid full startup — and `build` and `Test (e2e)` both gate on `Lint` and
-`Typecheck`. The workflow was right; this doc was stale. Fix main first: a tag won't produce a
-usable release while these are red.
+The two e2e jobs are the long pole, so they start at once and run side by side. Fix main first: a
+tag won't produce a usable release while these are red.
 
 ### Locally: `./bin/check`
 
@@ -80,9 +77,9 @@ concurrently, then ONE `bun run test` — followed by the advisory actionlint pr
 reported but never part of the exit status.
 
 - **Mirrored** — `Lint`, `Typecheck`, `Test (unit + integration)`. Same commands, same scope as CI.
-- **CI-only** — `Build extension` and `Test (e2e)`. `bun run gate` runs part of each locally:
-  `bun run build` then `bun run test:e2e` (`scripts/verify.sh:89-94`) — never `bun run release`,
-  so no `.zip` and no `.crx` land in `build/`. Three steps of those jobs stay CI-only: the zip,
+- **CI-only** — `Build extension`, `Test (e2e)` and `Test (e2e, dev build)`. `bun run gate` runs
+  both e2e passes locally, each on its own build — never `bun run release`, so no `.zip` lands in
+  `build/`. Three steps of `Build extension` stay CI-only: the zip,
   the emitted image-worker check (`DZ_REQUIRE_IMAGE_WORKER_BUILD=1 bun run test
   test/unit/image-encode-bundling.test.ts`) and the `extension-zip` upload. The gate reports the
   job rather than claiming to reproduce it.

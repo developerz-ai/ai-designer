@@ -6,13 +6,13 @@
 #   bun run verify --gate   everything above + build + E2E on the loaded extension
 #
 # Source of truth is .github/workflows/ci.yml. Mirrored here, job for job:
-#   lint       ci.yml:44   bun run lint
-#   typecheck  ci.yml:56   bun run postinstall, then ci.yml:58 bun run typecheck
-#   test       ci.yml:75   bun run test — ONE job over unit + integration
+#   lint       bun run lint
+#   typecheck  bun run postinstall, then bun run typecheck
+#   test       bun run test — ONE job over unit + integration
 #
 # CI-only, deliberately not run here: `build` (a release build on a clean runner), `test-e2e`
-# (needs that build plus Playwright Chromium) — `--gate` runs both — and `actionlint`, which
-# has no in-checkout tool: it is not a dependency and ci.yml downloads the binary at job time.
+# and `test-e2e-dev` (they need a build plus Playwright Chromium) — `--gate` runs all three — and
+# `actionlint`, which has no in-checkout tool: ci.yml downloads the binary at job time.
 #
 # lint and typecheck are independent processes, so they run at the same time.
 # Tests run as ONE vitest invocation rather than test:unit then test:integration:
@@ -34,7 +34,7 @@ done
 
 step() { printf '\n\033[1;36m▸ %s\033[0m\n' "$1"; }
 
-# ci.yml:55-56 runs `bun run postinstall` (wxt prepare → .wxt/) before typecheck, and typecheck
+# CI's Typecheck job runs `bun run postinstall` (wxt prepare → .wxt/) first, and typecheck
 # resolves `#i18n` through .wxt/i18n/index.ts (tsconfig.json:32). Without this step a checkout
 # that has node_modules but no `.wxt/` fails typecheck here for a reason CI never has.
 step "wxt prepare (postinstall)"
@@ -91,6 +91,9 @@ if [ "$MODE" = gate ]; then
   bun run build
   step "e2e (loaded extension)"
   bun run test:e2e
+  step "e2e (Solid development build)"
+  bun run build:dev
+  DZ_EXTENSION_DIR=build/chrome-mv3-dev bun run test:e2e
 fi
 
 printf '\n\033[1;32m✓ %s clean\033[0m\n' "$MODE"

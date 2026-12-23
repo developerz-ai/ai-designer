@@ -18,6 +18,7 @@
 # CI-only locally, and why:
 #   Build extension  a release build belongs on a clean runner; `bun run gate` builds here.
 #   Test (e2e)       needs that build plus Playwright Chromium; `bun run gate` runs it here.
+#   Test (e2e, dev build)  the same specs on Solid's development build; `bun run gate` too.
 #   actionlint       cannot come from this checkout: it is not a dependency, ci.yml downloads
 #                    the 1.7.12 binary at job time. Probed with `command -v` — run and
 #                    reported when present, reported as skipped when absent, NEVER fatal.
@@ -40,6 +41,7 @@ cat <<'TABLE'
   merged   test        Test (unit + integration)  bun run verify -> bun run test (one worker pool)
   ci-only  build       Build extension            bun run gate   -> release build on a clean runner
   ci-only  test-e2e    Test (e2e)                 bun run gate   -> needs that build + Chromium
+  ci-only  test-e2e-dev  Test (e2e, dev build)    bun run gate   -> same specs, Solid's dev runtime
   ci-only  actionlint  actionlint                 probed below   -> not a dependency; never fatal
   merged = executed by `bun run verify`     ci-only = reported here, run by CI
 TABLE

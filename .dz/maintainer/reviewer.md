@@ -89,8 +89,8 @@ and `site/` are separate deployables with their own CI (`waitlist.yml`, `site.ym
 
 ## Gates that matter
 
-- `Lint`, `Typecheck`, `Test (unit + integration)`, `Build extension`, `Test (e2e)` in
-  `ci.yml`, plus `Waitlist tests` when `waitlist/` changes and `Public-tree guard`. A change is
+- `Lint`, `Typecheck`, `Test (unit + integration)`, `Build extension`, `Test (e2e)` and
+  `Test (e2e, dev build)` in `ci.yml`, plus `Waitlist tests` when `waitlist/` changes and `Public-tree guard`. A change is
   proven when those are green on its head; `bun run verify` is the local mirror of the first
   three.
 - A change to the agent loop, the bus or a DOM tool is proven by a test that drives it, not by

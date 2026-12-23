@@ -21,7 +21,12 @@ function read(relativePath: string): string {
  * must still report it. A job in neither list is a rename the gate would silently drop.
  */
 const MIRRORED_JOBS: readonly string[] = ['Lint', 'Typecheck', 'Test (unit + integration)'];
-const CI_ONLY_JOBS: readonly string[] = ['Build extension', 'Test (e2e)', 'actionlint'];
+const CI_ONLY_JOBS: readonly string[] = [
+  'Build extension',
+  'Test (e2e)',
+  'Test (e2e, dev build)',
+  'actionlint',
+];
 
 interface CiJob {
   /** The `jobs:` key (`lint`, `test-e2e`) — what `needs:` refers to. */
@@ -118,7 +123,7 @@ function bunScripts(text: string): string[] {
 
 /**
  * The BODY of bin/check's `cat <<'TABLE'` heredoc — the coverage map itself. The whole file will
- * not do: bin/check:14-24 names the same six jobs in prose, so `toContain(name)` on the file passes
+ * not do: bin/check:14-24 names the same jobs in prose, so `toContain(name)` on the file passes
  * with the table deleted, flipped to `merged` or missing its route. Empty when there is no heredoc.
  */
 function coverageTable(shell: string): string[] {
@@ -198,6 +203,7 @@ function exitPropagationGaps(shell: string): string[] {
 const CI_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'Build extension': 'bun run gate',
   'Test (e2e)': 'bun run gate',
+  'Test (e2e, dev build)': 'bun run gate',
   actionlint: 'probed below',
 };
 
@@ -244,7 +250,7 @@ const verifyCommands = commandText(verifySh);
 describe('bin/check mirrors the ci.yml validation jobs', () => {
   const jobs = parseCiWorkflow(ciYaml);
 
-  it('sees exactly the six jobs ci.yml defines, each classified once', () => {
+  it('sees exactly the jobs ci.yml defines, each classified once', () => {
     expect(jobs.map((job) => job.name).sort()).toEqual([...MIRRORED_JOBS, ...CI_ONLY_JOBS].sort());
     expect(new Set(jobs.map((job) => job.id)).size).toBe(jobs.length);
   });
@@ -325,12 +331,12 @@ describe('bin/check mirrors the ci.yml validation jobs', () => {
     expect(binCheckCommands).toContain('command -v actionlint');
   });
 
-  it('names all six jobs in its coverage table, classified and routed', () => {
+  it('names every job in its coverage table, classified and routed', () => {
     const rows = tableRows(
       coverageTable(binCheck),
       jobs.map((job) => job.id),
     );
-    // Exactly the six jobs, in workflow order — a row added or dropped is drift, not coverage.
+    // Exactly those jobs, in workflow order — a row added or dropped is drift, not coverage.
     expect(rows.map((row) => row.name)).toEqual([...MIRRORED_JOBS, ...CI_ONLY_JOBS]);
     // One row per `jobs:` key, so a renamed job cannot sit in the table under its old id.
     expect(rows.map((row) => row.id)).toEqual(jobs.map((job) => job.id));
@@ -451,7 +457,7 @@ describe('the mirror cannot go stale or vacuous', () => {
 describe('docs/RELEASING.md states the CI gate it really has', () => {
   const releasing = read('docs/RELEASING.md');
 
-  it('lists the six job names ci.yml defines', () => {
+  it('lists the job names ci.yml defines', () => {
     for (const name of [...MIRRORED_JOBS, ...CI_ONLY_JOBS]) expect(releasing).toContain(name);
   });
 

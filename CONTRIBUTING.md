@@ -22,7 +22,8 @@ Load the extension:
 | Step | Command |
 |------|---------|
 | Dev (HMR) | `bun run dev` |
-| Verify (gate) | `bun run lint && bun run typecheck && bun run test:unit && bun run test:integration` (or `just verify`) |
+| Fast check | `bun run check` (lint + typecheck), `bun run test:changed` (tests your diff reaches) |
+| Verify (gate) | `bun run verify` (or `just verify`) |
 | Build | `bun run build` → `build/chrome-mv3` + signed `build/*.crx` |
 | Release zip | `bun run release` |
 

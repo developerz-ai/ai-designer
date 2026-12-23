@@ -39,6 +39,7 @@ pr:
     - "Test (unit + integration)"
     - "Build extension"
     - "Test (e2e)"
+    - "Test (e2e, dev build)"
     - "Waitlist tests"
   auto_merge: true
   auto_merge_scope: any

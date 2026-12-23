@@ -59,11 +59,8 @@ jobs:
 
   test:
     name: Test (unit + integration)
-    # ONE job, not two. Unit and integration used to run as separate 8-vCPU jobs at ~27s and
-    # ~24s each — two runner setups, and each fanned out over only half the suite. A single
-    # `vitest run` shares one worker pool across every spec, which costs roughly half the
-    # vCPU-seconds for about the same wall clock. 4 vCPU because the suite is jsdom-bound:
-    # the step from 4 to 8 bought ~14s and cost 2x.
+    # ONE job, not two: a single `vitest run` shares one worker pool across every spec, where
+    # split unit and integration jobs each pay a runner setup and fan out over half the suite.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -84,10 +81,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: [lint, typecheck]
-    # Gated on the two CHEAPEST jobs only (~20s each), never on the test jobs. The old
-    # `needs: [lint, typecheck, test-unit, test-integration]` put the whole test suite on
-    # the critical path before this job's setup began; dropping the gate entirely was the
-    # other extreme and burned a full build + e2e on every lint-red PR.
+    # Gated on the two cheapest jobs only (~30s each), never on the test job: that would put the
+    # whole suite in front of this job, which still finishes well before e2e.
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/bun-setup
@@ -116,17 +111,14 @@ jobs:
           path: build/*.zip
           if-no-files-found: error
 
+  # E2E is the long pole, so nothing waits in front of it: no `needs:`. This repository is public
+  # and its runners are free, so a build spent on a lint-red PR costs nothing, while gating on
+  # Lint + Typecheck added ~40s to every green one. The two passes are separate jobs for the same
+  # reason: run back to back in one job they took ~100s each.
   test-e2e:
     name: Test (e2e)
-    # E2E is the long pole and by far the most expensive job. MEASURED, because the intuition
-    # here is wrong: 2 vCPU = 138s = 276 vCPU-s, 4 vCPU = 104s = 416 vCPU-s. More cores buy
-    # only 25% wall clock for 50% more money, because the cost is dominated by the build and
-    # the Chromium install — both serial no matter how many Playwright workers run. Keep it on
-    # the small runner; if you ever need e2e faster, cut the serial prologue (reuse the build
-    # artifact from the `build` job), don't add cores.
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [lint, typecheck]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/bun-setup
@@ -134,30 +126,33 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Build extension (unpacked build/chrome-mv3)
         run: bun run build
-      # Cache the Playwright browser binaries (the big download) keyed on the
-      # resolved Playwright version, so warm runs restore them instead of
-      # re-downloading. `playwright install` below is then a fast verify on a
-      # hit; --with-deps still ensures the OS deps each run.
-      - name: Resolve Playwright version
-        id: pw
-        run: echo "version=$(bunx playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
-      - name: Install Playwright Chromium
-        run: bunx playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-setup
       - name: E2E tests
         run: bun run test:e2e
-      # The shipped build strips Solid's development checks, so a signal write inside an owned
-      # scope (REACTIVE_WRITE_IN_OWNED_SCOPE) is invisible above. Same specs against the build that
-      # bundles Solid's development runtime; the `solidDiagnostics` fixture in
-      # test/e2e/fixtures.ts fails any test whose console reports a Solid diagnostic.
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
+
+  # The shipped build strips Solid's development checks, so a signal write inside an owned
+  # scope (REACTIVE_WRITE_IN_OWNED_SCOPE) is invisible to `test-e2e`. Same specs against the build
+  # that bundles Solid's development runtime; the `solidDiagnostics` fixture in
+  # test/e2e/fixtures.ts fails any test whose console reports a Solid diagnostic.
+  test-e2e-dev:
+    name: Test (e2e, dev build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/bun-setup
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - name: Build extension with Solid's development runtime (build/chrome-mv3-dev)
         run: bun run build:dev
+      - uses: ./.github/actions/playwright-setup
       - name: E2E tests (Solid development build)
         run: bun run test:e2e
         env:
@@ -166,7 +161,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-dev
           path: playwright-report/
           if-no-files-found: ignore
 

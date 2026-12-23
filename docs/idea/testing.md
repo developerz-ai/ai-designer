@@ -40,21 +40,23 @@ One Vitest project (`vitest.config.ts`), two directories: `test/unit/` and `test
 
 ## CI
 
-Six jobs in `.github/workflows/ci.yml` — the workflow is the source of truth:
+Jobs in `.github/workflows/ci.yml` — the workflow is the source of truth:
 
 ```
-Lint (biome)     ─┐                         ┌─► Build extension (needs both)
-                 ├─ (starts in parallel) ──┤
-Typecheck (tsgo) ─┘                         └─► Test (e2e)      (needs both)
+Lint (biome)     ─┐
+                 ├─► Build extension (needs both)
+Typecheck (tsgo) ─┘
 
 Test (unit + integration)   no needs — ONE `bun run test`
+Test (e2e)                  no needs — the shipped build
+Test (e2e, dev build)       no needs — same specs, Solid's development build
 actionlint                  no needs — downloads its own binary
 ```
 
-- `Lint` (`bun run lint`), `Typecheck` (`bun run postinstall` → `bun run typecheck`) and `Test (unit + integration)` are independent jobs with no `needs:` — all three start at once on `ubuntu-latest`. Unit and integration share ONE job and one vitest worker pool (`ci.yml:60-75`); they are not split.
-- `Build extension` and `Test (e2e)` are siblings, each gated on `Lint` + `Typecheck` only — never on the test job, which keeps the suite off the build's critical path (`ci.yml:81`, `ci.yml:115`). `Test (e2e)` runs its own `bun run build` rather than consuming `build`'s artifact.
-- `actionlint` is CI-only: it downloads the 1.7.12 binary at job time, so it is not a dependency of this repo (`ci.yml:149-160`).
-- Locally `./bin/check` mirrors the three validation jobs via `bun run verify`; `Build extension`, `Test (e2e)` and `actionlint` are CI-only — the gate reports them rather than skipping them silently, and `bun run gate` adds the first two. See [RELEASING.md](../RELEASING.md#ci-gate).
+- `Lint` (`bun run lint`), `Typecheck` (`bun run postinstall` → `bun run typecheck`) and `Test (unit + integration)` are independent jobs with no `needs:` — all three start at once on `ubuntu-latest`. Unit and integration share ONE job and one vitest worker pool; they are not split.
+- `Build extension` is gated on `Lint` + `Typecheck` only — never on the test job, which keeps the suite off its critical path. The two e2e jobs are the long pole, so they wait for nothing, and each runs its own build rather than consuming `build`'s artifact.
+- `actionlint` is CI-only: it downloads the 1.7.12 binary at job time, so it is not a dependency of this repo.
+- Locally `./bin/check` mirrors the three validation jobs via `bun run verify`; `Build extension`, the two e2e jobs and `actionlint` are CI-only — the gate reports them rather than skipping them silently, and `bun run gate` adds all but `actionlint`. See [RELEASING.md](../RELEASING.md#ci-gate).
 
 ## Commands
 
