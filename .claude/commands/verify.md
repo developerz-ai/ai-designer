@@ -4,14 +4,8 @@ description: Run the full local gate — lint + typecheck + unit + integration. 
 
 You are running `/verify`. Goal: prove the change is green before claiming success.
 
-Run, in order, and stop at the first failure:
-
-```
-bun run lint
-bun run typecheck
-bun run test:unit
-bun run test:integration
-```
+Run `bun run verify`: the same steps as CI's Lint, Typecheck and Test jobs, in one vitest pool. While
+iterating, `bun run check` (no tests) and `bun run test:changed` are the fast subsets.
 
 If anything fails:
 1. Read the error.

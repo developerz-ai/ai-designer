@@ -1,0 +1,24 @@
+name: Playwright setup
+description: Install Playwright's Chromium with a warm browser cache. Run after bun-setup.
+
+runs:
+  using: composite
+  steps:
+    # The browser download is cached, keyed on the resolved Playwright version. `playwright
+    # install` is then a fast verify on a hit; --with-deps still ensures the OS packages.
+    - name: resolve Playwright version
+      id: pw
+      shell: bash
+      run: echo "version=$(bunx playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+
+    - name: cache Playwright browsers
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+        restore-keys: |
+          playwright-${{ runner.os }}-
+
+    - name: install Playwright Chromium
+      shell: bash
+      run: bunx playwright install --with-deps chromium

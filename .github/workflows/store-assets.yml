@@ -29,18 +29,7 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Build extension (unpacked build/chrome-mv3)
         run: bun run build
-      - name: Resolve Playwright version
-        id: pw
-        run: echo "version=$(bunx playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
-      - name: Install Playwright Chromium
-        run: bunx playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-setup
       - name: Render assets
         run: bun run store:shots
       - name: Upload store assets

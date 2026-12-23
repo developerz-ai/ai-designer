@@ -522,13 +522,14 @@ describe('maintainer required-check list matches the checks that actually report
     expect(checks).not.toContain('Waitlist typecheck');
   });
 
-  it('keeps every root check entry unchanged', () => {
+  it('lists every root check', () => {
     expect(requiredChecks(maintainer)).toEqual([
       'Lint',
       'Typecheck',
       'Test (unit + integration)',
       'Build extension',
       'Test (e2e)',
+      'Test (e2e, dev build)',
       'Waitlist tests',
     ]);
   });
