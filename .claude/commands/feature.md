@@ -1,7 +1,7 @@
 ---
 description: End-to-end feature/bug-sweep workflow for the developerz.ai Designer MV3 extension — understand, reproduce in a real loaded extension, explore and build with a hive of parallel agents in this one checkout (never worktrees), path-disjoint slices, one gate, PR, merge. Tracks in GitHub issues. Reads intent from the prompt.
 argument-hint: <what you want built or fixed, plain language> [+ reference URL(s)]
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash, Agent, Task, SendMessage, TaskCreate, TaskUpdate, TaskList, Skill, WebFetch, mcp__codegraph, mcp__ui-debugger, mcp__playwright
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash, Agent, Task, SendMessage, TaskCreate, TaskUpdate, TaskList, Skill, WebFetch, mcp__ulsp, mcp__ui-debugger, mcp__playwright
 ---
 
 # /feature
@@ -59,7 +59,7 @@ An agent owns *its own files and its own tests*; whole-repo green is the coordin
 
 3. **Reproduce before you theorise.** There is **no error-tracking backend wired to this repo** — don't invent one, and don't cite a dashboard that doesn't exist. The closest thing to production evidence is the real artifact: `bun run build`, load `build/chrome-mv3` unpacked, and drive it (`mcp__playwright`, or the `ui-debugger` MCP for a page-side view) until the symptom reproduces, capturing the service-worker console and the content-script console separately — the world a message dies in is usually the whole diagnosis. A finding with a reproduction outranks one derived from reading alone.
 
-4. **Explore (parallel).** Fan out `Agent` Explore agents (very thorough; `codegraph_explore` for structure — this repo has a `.codegraph/` index) over the affected worlds and modules, plus the matching skill for the surface (`live-edit`, `mv3`, `ship`, `solid-srp`, `test-extension`, `scaffold-tool`). Give each a **disjoint** area, and require of every finding severity, `file:line`, a one-sentence defect statement and a **concrete failure scenario** (inputs → wrong outcome). Demand two more things: the doc claims they **falsified**, and the brief premises that turned out **true**. Produce a ranked worklist; log what the survey could not cover. **Protect your own context** — don't read what an agent will report; one thorough agent beats three shallow ones plus your own reading.
+4. **Explore (parallel).** Fan out `Agent` Explore agents (very thorough; `mcp__ulsp__explore` for structure — the MCP server indexes this repo at the first question) over the affected worlds and modules, plus the matching skill for the surface (`live-edit`, `mv3`, `ship`, `solid-srp`, `test-extension`, `scaffold-tool`). Give each a **disjoint** area, and require of every finding severity, `file:line`, a one-sentence defect statement and a **concrete failure scenario** (inputs → wrong outcome). Demand two more things: the doc claims they **falsified**, and the brief premises that turned out **true**. Produce a ranked worklist; log what the survey could not cover. **Protect your own context** — don't read what an agent will report; one thorough agent beats three shallow ones plus your own reading.
 
 5. **Fold in live user reports as first-class findings.** A mid-run console trace, screenshot or session transcript is *confirmed on a real page* and routinely outranks the audit's own findings. Reproduce, root-cause, rank above equal-severity read-only findings. If an in-flight agent owns those files, extend its brief with `SendMessage` rather than spawning a second agent onto the same paths.
 
