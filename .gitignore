@@ -36,6 +36,9 @@ Thumbs.db
 claudetm.log
 goal.txt
 
+# CodeGraph index — local per-machine SQLite graph, never commit
+.codegraph/
+
 # ui-debugger-mcp workspace (sessions, chrome profile, logs)
 tmp/
 
