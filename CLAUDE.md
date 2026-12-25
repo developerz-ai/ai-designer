@@ -44,6 +44,10 @@ Bun + TypeScript + WXT + SolidJS + SCSS. Agent: AI SDK 7 (`ai`, `ToolLoopAgent`)
 - Co-located with the component. Scope to a root class (`.chat-panel { ... }`); BEM-ish for children.
 - Tokens (colors, spacing, radius) in `src/styles/_tokens.scss`. NEVER hardcode a hex/px that's a token.
 
+## Finding code: ulsp
+
+Ask the `ulsp` MCP server before a grep and read loop: `explore` for where something is and how it works, `relations` for who calls it. Before you change a symbol run `impact`, and fix the cause its callers share. Grep stays right for strings, comments and config.
+
 ## Commands
 
 | | |
