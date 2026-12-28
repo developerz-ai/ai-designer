@@ -26,12 +26,7 @@ import { queueImageEncode } from '../lib/image-encode-client';
 
 /** Why an add was refused. Codes so the rules stay testable without matching English. */
 export type AddRejection =
-  | 'unsupported'
-  | 'image-cap'
-  | 'text-cap'
-  | 'total-cap'
-  | 'encode'
-  | 'too-large';
+  'unsupported' | 'image-cap' | 'text-cap' | 'total-cap' | 'encode' | 'too-large';
 
 /**
  * Which cap (if any) refuses one more attachment of `kind`. `reserved` counts encodes already in

@@ -28,8 +28,7 @@ export function signToken(email: string, now: number = Date.now()): string {
 }
 
 export type VerifyResult =
-  | { ok: true; email: string }
-  | { ok: false; reason: 'invalid' | 'expired' };
+  { ok: true; email: string } | { ok: false; reason: 'invalid' | 'expired' };
 
 export function verifyToken(token: string, now: number = Date.now()): VerifyResult {
   const parts = token.split('.');
