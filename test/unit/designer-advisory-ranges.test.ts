@@ -89,7 +89,7 @@ const packages = new Set<string>(advisories.map(([name]) => name));
 const history = [
   ['next', '., @vercel/analytics', ['16.3.8', '16.4.6'], ['16.3.8', '16.4.6']],
   ['brace-expansion', '.', ['5.0.11', '5.1.6'], ['5.0.11', '5.1.5']],
-  ['brace-expansion', 'minimatch', ['5.0.11', '5.1.6'], ['5.1.5', '5.1.5']],
+  ['brace-expansion', 'minimatch', ['5.0.11', '5.1.6'], ['5.1.5', '5.1.6']],
   [
     'hono',
     '@modelcontextprotocol/sdk, @hono/node-server',
@@ -107,7 +107,7 @@ const history = [
   ],
   ['baseline-browser-mapping', 'next, browserslist', ['2.9.19', '2.11.45'], ['2.11.44', '2.11.44']],
   ['fast-uri', 'ajv', ['3.1.7', '3.1.9'], ['3.1.9', '3.1.9']],
-  ['minimatch', '@ts-morph/common', ['10.2.5', '11.0.18'], ['10.2.6', '11.0.18']],
+  ['minimatch', '@ts-morph/common', ['10.2.5', '11.0.25'], ['10.2.6', '11.0.25']],
   [
     'semver',
     '@babel/core, @babel/helper-compilation-targets, @babel/helper-create-class-features-plugin',
