@@ -5,12 +5,8 @@ import { describe, expect, it } from 'vitest';
 // A GUARD, not a behavioural test — "make the machine careful" (00-philosophy.md §5): a rule in a
 // comment is advice the next agent can miss, a failing test is a fact it cannot.
 //
-// WHAT IT PROTECTS: the designer sub-project's transitive `fast-uri` resolution. Nothing in
-// docs/design/designer/package.json names it — it arrives under ajv — so no specifier bump can
-// hold it in place: the next `pnpm install` (any dependency added, any lockfile refresh) is free
-// to re-resolve it downwards, and no CI job installs this directory (`ci.yml` ignores docs/**;
-// only `.github/dependabot.yml` reads it). The lockfile is therefore the only record of the floor,
-// and this guard is the only thing that keeps a re-resolve from silently dropping under it.
+// WHAT IT PROTECTS: registry integrity and dependency wiring in the Designer preview lockfiles.
+// No CI job installs this directory. Check the generated lockfiles independently of the manifest.
 //
 // SOURCE guard on purpose: the defect is one version string (and the sha512 beside it) in
 // docs/design/designer/pnpm-lock.yaml, which is where the next agent is looking. A version alone is
@@ -26,29 +22,30 @@ const read = (rel: string): string =>
 const LOCKFILE = 'docs/design/designer/pnpm-lock.yaml';
 
 const MANIFEST = 'docs/design/designer/package.json';
-const NEXT_VERSION = '16.3.8';
-// Registry dist.integrity from https://registry.npmjs.org/<package>/16.3.8.
+const NEXT_RANGE = '~16.4.5';
+const NEXT_VERSION = '16.4.6';
+// Registry dist.integrity from https://registry.npmjs.org/<package>/16.4.6.
 // Pin the bytes too: matching version strings alone cannot prevent EINTEGRITY.
 const NEXT_INTEGRITIES = {
-  next: 'sha512-U7QEZaTini6wKrb8A8hqLLqYQyCetegKjCpJOyxk642vWoMoU1x5PyZCJFvgYgiptA8xc5j/9xYlZFO7w9Sjmw==',
+  next: 'sha512-QZJiYhaZLJMo2KpkQGQIwvmd79WVsAWeYIU554a8d7zArS3si/IRy3lBNV/rtYhE70oLwdLYhPAXLPx8HwcwtA==',
   '@next/env':
-    'sha512-Al9zqHVV7TJv0eFuOU4U7Lvv74PTih4Ch63sk2xCIpSTkE3udFnaOcnzP2lQVymiL7yS9Cj2iClUXlR3EQ5sEw==',
+    'sha512-SunBjJ6t+oBtecS3dTjdVuMhUogP5wD/vrGL5EVuQYM1iS4O5ilL51HkiJ3sPjMzRHiCChvr4dbaSJbR7F3lxA==',
   '@next/swc-darwin-arm64':
-    'sha512-2JPRMh2nmQG5CiL7cXGL9AGwnPWJQ//cTtAUCT+w511QHk79SYz3LGv/pc5X643B/WEO0rvu3Yww0hqwt3kgeA==',
+    'sha512-kJ4VVZkley17xKaJx72QN2IBqjrj7zenCQZaUF0l9ShS/1Mt2kW4+Z5KGG6vgr3L/J562xTOizVyM1iA/u5nlg==',
   '@next/swc-darwin-x64':
-    'sha512-GZtCCOBKJ4leVIT/Th0llWKhD1ca92lzbQiS5R5ON9QkoiFnilFsebDae1JU2a3HWoKMEmEZWGs1AGLavVM72Q==',
+    'sha512-eIPGZIqC+8JKaeZmvnCANJQF4xWkkHqSnAAajtFxgwDMAOnCgxNvP52SeWZ41PyVwoe+Le/NQuZSaQ8j7YshSA==',
   '@next/swc-linux-arm64-gnu':
-    'sha512-O659ygeQYqneJ1fBKMpFxIFqYkYswu8IAS1OCKK/4f3ZgJJm1dRz4fVJZRi/kLLWjnBKnebOePA4WNv+sV1pVA==',
+    'sha512-9nI6O8vvczH2D9ZNdMGqb/3NuT15T9ksOZnAmx9/gjF2cOi74+xxyf1Hk96uIMfm14c9y6wHeBq6SH8g6udvcA==',
   '@next/swc-linux-arm64-musl':
-    'sha512-dSjKSyWpzxoO1d3DIZZcP4XJcNaKeLmxQMFOiYl5vuBRMmweIqnAhty8tAmRsvTss779cK1FtYnDMj40e4TQlg==',
+    'sha512-7/qPhTxDp2ScluOJOhLuhWmlA17o1yZ0SIgpISBCpBxXgtnK4+KGywBpFkfLPiU1rnSM1faFGzYkH6i7JdTrqA==',
   '@next/swc-linux-x64-gnu':
-    'sha512-lbqOuz3RPRcv+o9msNsJw5x4+Y1ZwPTs6vmL6DCf7i0fZfvng/F59wyeDwqHIvV0mK//RBy/jJkZ+nCKsSMXjQ==',
+    'sha512-oOpbNa8XOW1qCGd9VvzC4fbkkRxEls7/WI6tz+YHC0xRA7KpV1U7DrAnCPjzVyOk/karzWEepCOcTIDmwK8FwQ==',
   '@next/swc-linux-x64-musl':
-    'sha512-+316WswI8ScVgZeUd+1KGaXkHhaYQzCjvH/05TZSpJ8zBizb1a4G7DtO7F12jcBIqMOtsz9ji1t48fmKtzqsGA==',
+    'sha512-aM8CZ+OR2EwXaAYw7KGkW2GDmNDsLBIRe1MMRZCJPTdw/xhTD0IMUVO4sf3KqrzuRouGzwwLZn34+gFeVXiUQA==',
   '@next/swc-win32-arm64-msvc':
-    'sha512-ji0gd4kMYUxO+1fJBIbiBVRCjzG/lloiyCccnlebvb1ZJ5qXCPZqYg4Jl1DrrixnWNMKylzgpmMWx0yNDYXlzw==',
+    'sha512-U0p7/tEtqvHX2crhd841CDwKtp5CFkKXVjOhmfccR3Pvp64sj8KBwRqsvltqLOwVBbj0NtkxwXSDpEHYGbxeXQ==',
   '@next/swc-win32-x64-msvc':
-    'sha512-WcTlaKt/TWkh5kUjdJcUmB1XgZ+1c6fz4Y9fDHL73YNSdGaUWjceeWrrlwF0nv19iABYWC4iAq1oX1w4Bn0vfg==',
+    'sha512-3ZG15/5WIdlTQsIEvc9sPTTSL5XFrlLklIKmfF4fwsDnoAhu6NcBDXsk3mbGxNyo6aVLEGex+fHCv2MahY7a9g==',
 };
 
 /** Read pnpm's two-space package entries without depending on a YAML parser. */
@@ -66,11 +63,11 @@ function nextViolations(manifest: string, lockfile: string): string[] {
   const check = (ok: boolean, label: string) => {
     if (!ok) violations.push(label);
   };
-  check(JSON.parse(manifest).dependencies?.next === NEXT_VERSION, 'manifest pin');
+  check(JSON.parse(manifest).dependencies?.next === NEXT_RANGE, 'manifest range');
   const importer = /^ {6}next:\n {8}specifier: ([^\n]+)\n {8}version: ([^\n]+)/m.exec(
     lockfile.split('\npackages:')[0] ?? '',
   );
-  check(importer?.[1] === NEXT_VERSION, 'importer specifier');
+  check(importer?.[1] === NEXT_RANGE, 'importer specifier');
   check(importer?.[2]?.split('(')[0] === NEXT_VERSION, 'importer resolution');
   const packages = lockEntries(lockfile.split('\npackages:\n')[1]?.split('\nsnapshots:')[0] ?? '');
   const snapshots = lockEntries(lockfile.split('\nsnapshots:\n')[1] ?? '');
@@ -109,25 +106,25 @@ describe('designer Next pin and complete lock closure', () => {
     expect(nextViolations(manifest(), lock())).toEqual([]);
   });
 
-  it.each(['16.3.0', '16.3.3', '16.3.6'])('rejects %s, even in a consistent old lock', (old) => {
+  it.each(['16.3.0', '16.3.8', '16.4.4'])('rejects %s, even in a consistent old lock', (old) => {
     expect(
       nextViolations(
-        manifest().replaceAll(NEXT_VERSION, old),
-        lock().replaceAll(NEXT_VERSION, old),
+        manifest().replace(NEXT_RANGE, `~${old}`),
+        lock().replace(NEXT_RANGE, `~${old}`).replaceAll(NEXT_VERSION, old),
       ),
     ).not.toEqual([]);
   });
 
   it.each(['^16.3.8', '~16.3.8', '16.3.3'])('rejects manifest-only drift to %s', (pin) => {
-    expect(nextViolations(manifest().replace(NEXT_VERSION, pin), lock())).toContain('manifest pin');
+    expect(nextViolations(manifest().replace(NEXT_RANGE, pin), lock())).toContain('manifest range');
   });
 
   it('rejects every individually stale version reference', () => {
     const fixed = lock();
-    const refs = [...fixed.matchAll(/16\.3\.8/g)];
+    const refs = [...fixed.matchAll(new RegExp(NEXT_VERSION.replaceAll('.', '\\.'), 'g'))];
     expect(refs.length).toBeGreaterThan(30);
     for (const ref of refs) {
-      const mixed = `${fixed.slice(0, ref.index)}16.3.3${fixed.slice(ref.index + NEXT_VERSION.length)}`;
+      const mixed = `${fixed.slice(0, ref.index)}16.3.8${fixed.slice(ref.index + NEXT_VERSION.length)}`;
       expect(nextViolations(manifest(), mixed), mixed).not.toEqual([]);
     }
   });
@@ -158,16 +155,16 @@ describe('designer Next pin and complete lock closure', () => {
 });
 
 /** The floor: every fast-uri reference in the designer's lockfile must be at least this version. */
-const MIN_FAST_URI = '3.1.7';
+const MIN_FAST_URI = '3.1.9';
 
 /**
- * The registry sha512 for fast-uri@3.1.7 (npm packument `dist.integrity`, from
- * https://registry.npmjs.org/fast-uri/3.1.7). The lockfile records it verbatim, and pnpm fails the
+ * The registry sha512 for fast-uri@3.1.9 (npm packument `dist.integrity`, from
+ * https://registry.npmjs.org/fast-uri/3.1.9). The lockfile records it verbatim, and pnpm fails the
  * frozen install if it does not match the published tarball — so it is a pin in its own right and is
  * asserted here beside the version.
  */
 const FAST_URI_INTEGRITY =
-  'sha512-dOvZVzjdZdz7phd9v6jCbwxrBW3fK6n8Rc0CtdmM4bumzMnxywBYhuph6J819RRw/ku+rLbelwfMunktuzVVHg==';
+  'sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==';
 
 /** A `packages:` / `snapshots:` key line: `  fast-uri@X.Y.Z:` (pnpm indents entries by two). */
 const FAST_URI_KEY = /^ {2}fast-uri@(\d+\.\d+\.\d+):/;
@@ -315,27 +312,27 @@ describe('the guard itself detects what it claims to', () => {
   it('reads the integrity under the packages entry, and rejects a mistyped hash', () => {
     expect(fastUriIntegrity(fixed)).toBe(FAST_URI_INTEGRITY);
     // One character of the hand-typed hash: pnpm would fail the frozen install with EINTEGRITY.
-    const typo = fixed.replace('sha512-dOvZ', 'sha512-dOvX');
+    const typo = fixed.replace('sha512-hS/', 'sha512-hX/');
     expect(typo).not.toBe(fixed);
     expect(fastUriIntegrity(typo)).not.toBe(FAST_URI_INTEGRITY);
     // No resolution block at all — the matcher finds nothing and says so, not "nothing wrong".
     expect(fastUriIntegrity(fixed.replace('    resolution:', '    # resolution:'))).toBeNull();
   });
 
-  it('flags 3.1.5 in every place it can hide', () => {
-    const old = fixed.replaceAll(MIN_FAST_URI, '3.1.5');
+  it('flags the former 3.1.7 floor in every place it can hide', () => {
+    const old = fixed.replaceAll(MIN_FAST_URI, '3.1.7');
     const violations = floorViolations(old);
     expect(violations).toHaveLength(3);
-    expect(violations.join('\n')).toContain('packages: fast-uri 3.1.5 < 3.1.7');
-    expect(violations.join('\n')).toContain('snapshots: fast-uri 3.1.5 < 3.1.7');
-    expect(violations.join('\n')).toContain('dependency: fast-uri 3.1.5 < 3.1.7');
+    expect(violations).toContain(`packages: fast-uri 3.1.7 < ${MIN_FAST_URI}`);
+    expect(violations).toContain(`snapshots: fast-uri 3.1.7 < ${MIN_FAST_URI}`);
+    expect(violations).toContain(`dependency: fast-uri 3.1.7 < ${MIN_FAST_URI}`);
   });
 
   it('flags one stale ref left behind in an otherwise fixed lockfile', () => {
     // The realistic re-resolve: the packages entry moves, a snapshot ref does not.
     const mixed = fixed.replace(`      fast-uri: ${MIN_FAST_URI}`, '      fast-uri: 3.1.5');
     const violations = floorViolations(mixed);
-    expect(violations).toEqual(['dependency: fast-uri 3.1.5 < 3.1.7']);
+    expect(violations).toEqual([`dependency: fast-uri 3.1.5 < ${MIN_FAST_URI}`]);
   });
 
   it('flags a lockfile that dropped one of the three recorded shapes', () => {
@@ -481,7 +478,10 @@ function sdkViolations(manifest: string, lockfile: string): string[] {
     }
     if (!line.includes(SDK)) continue;
     if (section === 'overrides' && line === SDK_OVERRIDE) found.add('lock override');
-    else if (section === 'importers' && line === `      '${SDK}':`) continue;
+    else if (section === 'overrides' && line.startsWith(`  '${SDK}>@hono/node-server': `)) {
+      // This selector governs the child dependency, not the SDK resolution.
+      continue;
+    } else if (section === 'importers' && line === `      '${SDK}':`) continue;
     else if (section === 'packages' && line === SDK_PACKAGE) found.add('package');
     else if (section === 'snapshots' && line === SDK_SNAPSHOT) found.add('snapshot');
     else if (section === 'snapshots' && line === SDK_EDGE) {
