@@ -28,13 +28,7 @@ import { EDIT_OPS } from '@/shared/overlay-step';
 
 /** The phases a turn is observably in. One per i18n line — see {@link PHASE_KEY}. */
 export type TurnPhase =
-  | 'starting'
-  | 'reading'
-  | 'looking'
-  | 'editing'
-  | 'thinking'
-  | 'shipping'
-  | 'working';
+  'starting' | 'reading' | 'looking' | 'editing' | 'thinking' | 'shipping' | 'working';
 
 /** The structural view of one tool call this module needs. Deliberately NOT the store's
  *  `ToolCallEntry` (mirrors `resources.ts`'s `BuiltTool`): a pure derivation must not couple the
