@@ -88,8 +88,8 @@ const packages = new Set<string>(advisories.map(([name]) => name));
 // `.` is the Designer importer/workspace. The other names are immediate parents.
 const history = [
   ['next', '., @vercel/analytics', ['16.3.8', '16.4.5'], ['16.3.8', '16.4.5']],
-  ['brace-expansion', '.', ['5.0.11', '5.1.6'], ['5.0.11', '5.1.5']],
-  ['brace-expansion', 'minimatch', ['5.0.11', '5.1.6'], ['5.1.5', '5.1.6']],
+  ['brace-expansion', '.', ['5.0.11', '5.0.12'], ['5.0.11', '5.0.12']],
+  ['brace-expansion', 'minimatch', ['5.0.11', '5.0.12'], ['5.1.5', '5.1.5']],
   [
     'hono',
     '@modelcontextprotocol/sdk, @hono/node-server',
@@ -107,7 +107,7 @@ const history = [
   ],
   ['baseline-browser-mapping', 'next, browserslist', ['2.9.19', '2.11.0'], ['2.11.44', '2.11.44']],
   ['fast-uri', 'ajv', ['3.1.7', '3.1.9'], ['3.1.9', '3.1.9']],
-  ['minimatch', '@ts-morph/common', ['10.2.5', '11.0.25'], ['10.2.6', '11.0.25']],
+  ['minimatch', '@ts-morph/common', ['10.2.5', '11.0.8'], ['10.2.6', '11.0.8']],
   [
     'semver',
     '@babel/core, @babel/helper-compilation-targets, @babel/helper-create-class-features-plugin',
@@ -266,6 +266,22 @@ function violations(graph: Resolution[]): string[] {
 const read = (file: string) => readFileSync(resolve(directory, file), 'utf8');
 
 describe('Designer advisory regressions', () => {
+  // Bun already had a nested 5.1.5 on main. Preserve it rather than lowering that path.
+  it.each([
+    { file: 'pnpm-lock.yaml', parse: readPnpm, braces: ['5.0.12'] },
+    { file: 'bun.lock', parse: readBun, braces: ['5.0.12', '5.1.5'] },
+  ])('uses minimum compatible remediation in $file', ({ file, parse, braces }) => {
+    const graph = parse(read(file));
+    for (const [name, versions] of [
+      ['brace-expansion', braces],
+      ['minimatch', ['11.0.8']],
+      ['@isaacs/nonrecursive-glob-match', ['1.1.0']],
+    ] as const) {
+      const resolved = graph.filter((entry) => entry.name === name).map((entry) => entry.version);
+      expect([...new Set(resolved)].sort()).toEqual(versions);
+    }
+  });
+
   it('covers all 65 alert numbers', () => {
     const numbers = new Set(advisories.flatMap(([, , ids]) => Object.values(ids).flat()));
     expect([...numbers].sort((a, b) => a - b)).toEqual(Array.from({ length: 65 }, (_, i) => i + 1));
