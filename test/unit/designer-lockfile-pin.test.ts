@@ -7,6 +7,12 @@ import { describe, expect, it } from 'vitest';
 //
 // WHAT IT PROTECTS: registry integrity and dependency wiring in the Designer preview lockfiles.
 // No CI job installs this directory. Check the generated lockfiles independently of the manifest.
+// PR #384 review verification, 2027-01-01, in docs/design/designer:
+// pnpm 10.34.9 install --frozen-lockfile: exit 0, 393 packages, lockfile unchanged.
+// Bun 1.5.0 install --frozen-lockfile: exit 0, 405 packages, lockfile unchanged.
+// bun run build (next build), CPU affinity limited to two CPUs: exit 0, Next 16.4.6,
+// compiled successfully, TypeScript finished, 3/3 static pages generated.
+// Warnings: pnpm ignored msw's build script; Next inferred the root from multiple lockfiles.
 //
 // SOURCE guard on purpose: the defect is one version string (and the sha512 beside it) in
 // docs/design/designer/pnpm-lock.yaml, which is where the next agent is looking. A version alone is

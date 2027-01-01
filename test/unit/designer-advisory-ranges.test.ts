@@ -271,6 +271,24 @@ describe('Designer advisory regressions', () => {
     expect([...numbers].sort((a, b) => a - b)).toEqual(Array.from({ length: 65 }, (_, i) => i + 1));
   });
 
+  it.each([
+    { manager: 'pnpm', file: 'pnpm-lock.yaml', parse: readPnpm },
+    { manager: 'bun', file: 'bun.lock', parse: readBun },
+  ] as const)(
+    '$manager remediation records match the resolved graph',
+    ({ manager, file, parse }) => {
+      const graph = parse(read(file));
+      for (const [name, parents, pnpm, bun] of history) {
+        const [, after] = manager === 'pnpm' ? pnpm : bun;
+        if (!after) continue;
+        expect(
+          graph.some((entry) => entry.name === name && entry.version === after),
+          `${manager}: ${parents} > ${name}@${after} is missing from ${file}`,
+        ).toBe(true);
+      }
+    },
+  );
+
   it('records remediation by alert and manager using the original affected range', () => {
     expect(new Set(history.map(([name]) => name))).toEqual(packages);
     const changes = { pnpm: new Set<number>(), bun: new Set<number>() };
