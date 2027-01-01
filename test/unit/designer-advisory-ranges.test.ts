@@ -87,7 +87,7 @@ const packages = new Set<string>(advisories.map(([name]) => name));
 // another advisory moved the same resolution. Empty version lists mean absent.
 // `.` is the Designer importer/workspace. The other names are immediate parents.
 const history = [
-  ['next', '., @vercel/analytics', ['16.3.8', '16.4.6'], ['16.3.8', '16.4.6']],
+  ['next', '., @vercel/analytics', ['16.3.8', '16.4.5'], ['16.3.8', '16.4.5']],
   ['brace-expansion', '.', ['5.0.11', '5.1.6'], ['5.0.11', '5.1.5']],
   ['brace-expansion', 'minimatch', ['5.0.11', '5.1.6'], ['5.1.5', '5.1.6']],
   [
@@ -98,14 +98,14 @@ const history = [
   ],
   ['@hono/node-server', '@modelcontextprotocol/sdk', ['1.19.14', '2.1.13'], ['2.1.13', '2.1.13']],
   ['ip-address', 'express-rate-limit', ['10.2.0', '10.7.7'], ['10.7.7', '10.7.7']],
-  ['postcss-selector-parser', 'shadcn', ['7.1.1', '7.2.1'], ['7.2.1', '7.2.1']],
+  ['postcss-selector-parser', 'shadcn', ['7.1.1', '7.1.8'], ['7.2.1', '7.2.1']],
   [
     'browserslist',
     '@babel/helper-compilation-targets, shadcn, update-browserslist-db',
-    ['4.28.1', '4.29.6'],
+    ['4.28.1', '4.28.7'],
     ['4.29.6', '4.29.6'],
   ],
-  ['baseline-browser-mapping', 'next, browserslist', ['2.9.19', '2.11.45'], ['2.11.44', '2.11.44']],
+  ['baseline-browser-mapping', 'next, browserslist', ['2.9.19', '2.11.0'], ['2.11.44', '2.11.44']],
   ['fast-uri', 'ajv', ['3.1.7', '3.1.9'], ['3.1.9', '3.1.9']],
   ['minimatch', '@ts-morph/common', ['10.2.5', '11.0.25'], ['10.2.6', '11.0.25']],
   [

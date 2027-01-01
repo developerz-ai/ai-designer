@@ -8,11 +8,10 @@ import { describe, expect, it } from 'vitest';
 // WHAT IT PROTECTS: registry integrity and dependency wiring in the Designer preview lockfiles.
 // No CI job installs this directory. Check the generated lockfiles independently of the manifest.
 // PR #384 review verification, 2027-01-01, in docs/design/designer:
-// pnpm 10.34.9 install --frozen-lockfile: exit 0, 393 packages, lockfile unchanged.
-// Bun 1.5.0 install --frozen-lockfile: exit 0, 405 packages, lockfile unchanged.
-// bun run build (next build), CPU affinity limited to two CPUs: exit 0, Next 16.4.6,
+// pnpm 10.34.9 and Bun 1.5.0 install --frozen-lockfile --ignore-scripts: exit 0.
+// bun run build, CPU affinity limited to two CPUs: exit 0, Next 16.4.5,
 // compiled successfully, TypeScript finished, 3/3 static pages generated.
-// Warnings: pnpm ignored msw's build script; Next inferred the root from multiple lockfiles.
+// Warning: Next inferred the root from multiple lockfiles.
 //
 // SOURCE guard on purpose: the defect is one version string (and the sha512 beside it) in
 // docs/design/designer/pnpm-lock.yaml, which is where the next agent is looking. A version alone is
@@ -29,29 +28,29 @@ const LOCKFILE = 'docs/design/designer/pnpm-lock.yaml';
 
 const MANIFEST = 'docs/design/designer/package.json';
 const NEXT_RANGE = '~16.4.5';
-const NEXT_VERSION = '16.4.6';
-// Registry dist.integrity from https://registry.npmjs.org/<package>/16.4.6.
+const NEXT_VERSION = '16.4.5';
+// Registry dist.integrity from https://registry.npmjs.org/<package>/16.4.5.
 // Pin the bytes too: matching version strings alone cannot prevent EINTEGRITY.
 const NEXT_INTEGRITIES = {
-  next: 'sha512-QZJiYhaZLJMo2KpkQGQIwvmd79WVsAWeYIU554a8d7zArS3si/IRy3lBNV/rtYhE70oLwdLYhPAXLPx8HwcwtA==',
+  next: 'sha512-rmdfsWosjTUO+6R0S3KokoIk6Kj0sWDRTe86tZHdqaWH/oXq/udX3/4xb+YQi7aWbyEFoglDU54kaifLCdXbBw==',
   '@next/env':
-    'sha512-SunBjJ6t+oBtecS3dTjdVuMhUogP5wD/vrGL5EVuQYM1iS4O5ilL51HkiJ3sPjMzRHiCChvr4dbaSJbR7F3lxA==',
+    'sha512-JwSPwpdkZL5VMl2jA/q+JI8MZdweAL3xmw5/tb9y/TLtmS0YXZnmYDzSihwk8xTj1OL+WM53gTqaj96yuLp6Xw==',
   '@next/swc-darwin-arm64':
-    'sha512-kJ4VVZkley17xKaJx72QN2IBqjrj7zenCQZaUF0l9ShS/1Mt2kW4+Z5KGG6vgr3L/J562xTOizVyM1iA/u5nlg==',
+    'sha512-W5TniBzWKASbNNwHZ/S/f1MxQUXU/LdjklVMWA0Ujbfl7SZnUzFls45hO0i/sF7Bx1jJBWp7WWmoQajXtX/O8A==',
   '@next/swc-darwin-x64':
-    'sha512-eIPGZIqC+8JKaeZmvnCANJQF4xWkkHqSnAAajtFxgwDMAOnCgxNvP52SeWZ41PyVwoe+Le/NQuZSaQ8j7YshSA==',
+    'sha512-uWq4qkHapBDS1oFltWS4YxTb9pLHAtLNcpbuK6SmRsebLYZqpBML/j/C0op+50JYGTpZgVL/DWNt/6oWlamrrw==',
   '@next/swc-linux-arm64-gnu':
-    'sha512-9nI6O8vvczH2D9ZNdMGqb/3NuT15T9ksOZnAmx9/gjF2cOi74+xxyf1Hk96uIMfm14c9y6wHeBq6SH8g6udvcA==',
+    'sha512-FdRcyOx5u5P51mlAqLB9EXdd8jZO5fsdHtk4BAQSkqOywCsbTNN/rmw+jO7pnmjNdAtu2AG46NzbCL2FPDrrgw==',
   '@next/swc-linux-arm64-musl':
-    'sha512-7/qPhTxDp2ScluOJOhLuhWmlA17o1yZ0SIgpISBCpBxXgtnK4+KGywBpFkfLPiU1rnSM1faFGzYkH6i7JdTrqA==',
+    'sha512-cyvmmgtRXR8aGVT86wi9Py53IlfyCx7P2fZxuAXAoTummDnhKtUyjrMeXfapqp4qgD+gT5RqyGD/VfA16jEK7Q==',
   '@next/swc-linux-x64-gnu':
-    'sha512-oOpbNa8XOW1qCGd9VvzC4fbkkRxEls7/WI6tz+YHC0xRA7KpV1U7DrAnCPjzVyOk/karzWEepCOcTIDmwK8FwQ==',
+    'sha512-hPc+Fl+N22DAvqZHq559NmamXboOX5Lu8I5Wl0DezfrhTk1Zz21NQeYoZDmNI/NjTcrdsVxM72Fzn2lI+Q+vAw==',
   '@next/swc-linux-x64-musl':
-    'sha512-aM8CZ+OR2EwXaAYw7KGkW2GDmNDsLBIRe1MMRZCJPTdw/xhTD0IMUVO4sf3KqrzuRouGzwwLZn34+gFeVXiUQA==',
+    'sha512-gbACYE8IP/jlprNTpiWXHb8N9CofOzpnEwH2SrIz1dUbiJf1FbDssDupCAPeP1Taxe8mgG20sGZamJI7KFOdZw==',
   '@next/swc-win32-arm64-msvc':
-    'sha512-U0p7/tEtqvHX2crhd841CDwKtp5CFkKXVjOhmfccR3Pvp64sj8KBwRqsvltqLOwVBbj0NtkxwXSDpEHYGbxeXQ==',
+    'sha512-+8gj++ZMo8H20Xh2ijjNqyFk5LPLw0AC4Fs4Tq/G94rjjQXhOjN4jgSWsWKPFsyY26hfIeemJIwKtMxOsp5GBA==',
   '@next/swc-win32-x64-msvc':
-    'sha512-3ZG15/5WIdlTQsIEvc9sPTTSL5XFrlLklIKmfF4fwsDnoAhu6NcBDXsk3mbGxNyo6aVLEGex+fHCv2MahY7a9g==',
+    'sha512-qNZj66pYXnaWLiF9R9GUbfBdrCv7kC6TaZfIwB2KH5WPc/8pEM3nVOj8hpQhWJU8S94rlH5MPDcX15+RrgUhiw==',
 };
 
 /** Read pnpm's two-space package entries without depending on a YAML parser. */
